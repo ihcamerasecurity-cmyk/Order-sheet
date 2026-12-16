@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1"/u
-<title>Hafiz Sweets Special Order Sheet</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Order Sheet</title>
 <style>
   :root {
     --bg: #f5e6a8;
@@ -546,6 +546,19 @@
   .mq button{display:inline-block;width:auto;margin:0;padding:6px 18px;background:none;box-shadow:none;border-radius:0;font-size:.78rem}
   .mq mark{background:#ffd100;border-radius:4px;padding:0 4px;font-weight:900}
   @media print{.pcards,.mq{display:none!important}}
+  #printRoot{position:absolute;left:-99999px;top:0;background:#fff;color:#000}
+  #printRoot .ppage{overflow:hidden}
+  #printRoot .phead{text-align:center;font-weight:900;font-size:13px;border-bottom:2px solid #000;margin-bottom:4px;padding-bottom:2px}
+  #printRoot .pgrid{display:grid;gap:5px;align-items:start}
+  #printRoot .ticket{box-sizing:border-box;width:100%;max-width:none;min-width:0;margin:0;font-size:11px;padding:4px 5px;box-shadow:none}
+  #printRoot .detail{font-size:11px;line-height:1.6}
+  #printRoot button{display:none}
+  @media print{
+    body.printing > *:not(#printRoot){display:none!important}
+    body.printing #printRoot{position:static}
+    #printRoot .ppage{break-after:page;page-break-after:always;break-inside:avoid}
+    #printRoot .ppage:last-child{break-after:auto;page-break-after:auto}
+  }
 </style>
 </head>
 <body>
@@ -567,8 +580,10 @@
   <h3>Menu</h3>
   <label style="margin-top:4px">Print orientation</label>
   <select id="printOrient" style="margin-bottom:6px">
-    <option value="landscape">Landscape</option>
-    <option value="portrait">Portrait</option>
+    <option value="portrait-8">Portrait · 8 orders</option>
+    <option value="portrait-9">Portrait · 9 orders (3×3)</option>
+    <option value="landscape-8">Landscape · 8 orders</option>
+    <option value="landscape-9">Landscape · 9 orders (3×3)</option>
   </select>
   <button type="button" onclick="printMode('all');closeDrawer()">Print All</button>
   <button class="secondary" type="button" onclick="printMode('fc');closeDrawer()">Print Fresh Cream Only</button>
@@ -2291,39 +2306,54 @@ function printMode(mode){
     return out;
   }
   const flat = flatten(filtered);
-  const chunks = [];
   const orderList = [];
-  (flat.sweets||[]).forEach(o => orderList.push({side:"sweets", o}));
-  (flat.fc||[]).forEach(o => orderList.push({side:"fc", o}));
-  (flat.other||[]).forEach(o => orderList.push({side:"other", o}));
-  flat.dry.forEach(o => orderList.push({side:"dry", o}));
-  // Max 8 orders per printed page — rest on next page
-  for (let i=0; i<orderList.length; i+=8) {
-    const slice = orderList.slice(i, i+8);
-    const sh = { sweets:[], fc:[], other:[], dry:[] };
-    slice.forEach(it => sh[it.side].push(it.o));
-    chunks.push(sh);
-  }
-  if (!chunks.length) chunks.push({ sweets:[], fc:[], other:[] });
-  applyPrintOrientation();
-  area.innerHTML = chunks.map((s,i)=>buildSheetHtml(s, i, chunks.length, mode)).join("");
-  setTimeout(() => {
-    window.print();
-    render();
-  }, 150);
+  ["sweets","fc","other","dry"].forEach(side => flat[side].forEach((o,i) => orderList.push(ticketHtml(o, i, side))));
+  buildPrintPages(orderList, flat, mode);
+  const fonts = document.fonts ? document.fonts.ready : Promise.resolve();
+  fonts.then(() => setTimeout(() => window.print(), 150));
 }
-function applyPrintOrientation(){
+/* Whole tickets only: one that does not fit moves to the next page. */
+function buildPrintPages(tickets, flat, mode){
   const sel = $("printOrient");
-  const orient = (sel && sel.value) || localStorage.getItem("od_orient") || "landscape";
-  if (sel) localStorage.setItem("od_orient", orient);
-  let st = document.getElementById("printOrientStyle");
-  if (!st) {
-    st = document.createElement("style");
-    st.id = "printOrientStyle";
-    document.head.appendChild(st);
-  }
+  const [orient, per] = (sel.value || "portrait-8").split("-");
+  localStorage.setItem("od_print", sel.value);
+  const cols = per === "9" ? 3 : (orient === "portrait" ? 2 : 4);
+  const rows = Math.ceil(per / cols);
+  const mm = 96/25.4, W = orient === "portrait" ? 196 : 283, H = orient === "portrait" ? 281 : 194;
+  let st = $("printOrientStyle");
+  if (!st) { st = document.createElement("style"); st.id = "printOrientStyle"; document.head.appendChild(st); }
   st.textContent = `@page { size: A4 ${orient}; margin: 5mm; }`;
+  let root = $("printRoot");
+  if (!root) { root = document.createElement("div"); root.id = "printRoot"; document.body.appendChild(root); }
+  root.innerHTML = "";
+  document.body.classList.add("printing");
+  let page, grid;
+  const newPage = () => {
+    page = document.createElement("div"); page.className = "ppage"; page.style.width = W+"mm";
+    page.innerHTML = `<div class="phead">Order Sheet · ${esc(day)} <span></span></div><div class="pgrid" style="grid-template-columns:repeat(${cols},1fr)"></div>`;
+    root.appendChild(page); grid = page.querySelector(".pgrid");
+  };
+  const tooTall = () => page.offsetHeight > H*mm;
+  newPage();
+  const cell = Math.floor((H - 14)*mm/rows - 6);
+  tickets.forEach(html => {
+    const d = document.createElement("div"); d.innerHTML = html;
+    const t = d.firstElementChild; t.removeAttribute("onclick"); t.style.minHeight = cell+"px";
+    if (grid.children.length >= +per) newPage();
+    grid.appendChild(t);
+    if (tooTall() && grid.children.length > 1) { t.remove(); newPage(); grid.appendChild(t); }
+    if (tooTall()) { t.style.minHeight = "0"; t.style.zoom = Math.max(.4, (H*mm - 60) / t.offsetHeight); }
+  });
+  const note = mode === "all" ? getSpecialNote().trim() : "";
+  const foot = document.createElement("div");
+  foot.innerHTML = summaryHtml(flat) + (note ? `<p dir="auto"><b>Special Note:</b> ${esc(note)}</p>` : "");
+  page.appendChild(foot);
+  if (tooTall()) { foot.remove(); newPage(); page.appendChild(foot); }
+  const all = root.querySelectorAll(".ppage");
+  all.forEach((p,i) => p.querySelector(".phead span").textContent = `· Page ${i+1}/${all.length}`);
 }
+window.addEventListener("pointerdown", () => document.body.classList.remove("printing"));
+try { const v = localStorage.getItem("od_print"); if (v) $("printOrient").value = v; } catch(e){}
 function exportPdf(){
   if (isFutureDay(day)) {
     popup("PDF blocked", "Future pending orders cannot be exported as PDF.");
