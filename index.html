@@ -505,6 +505,47 @@
     .pack-grid .ticket .detail { font-size:.62rem; line-height:1.25; }
     .pack-grid .type-badge { font-size:.55rem; padding:0 4px; }
   }
+  .popup-bg{z-index:10000}
+  .modal{background:var(--panel);max-height:92vh;overflow:auto}
+  .ash-row b{color:var(--text)}
+  .ofmt{font-size:.76rem;line-height:1.45;overflow-wrap:anywhere;white-space:pre-wrap}
+  .ofmt .q{font-weight:900;font-size:.9rem}
+  .vbar{position:sticky;top:0;z-index:40;display:none;gap:10px;align-items:center;justify-content:center;padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px;background:#1a1208;color:#ffd100;font-weight:700;font-size:.85rem;font-variant-numeric:tabular-nums}
+  .vbar.show{display:flex}.vbar.ok{background:#0B8457;color:#fff}.vbar.warn{background:#9a3412;color:#fff}
+  .vbar .spin{width:15px;height:15px;border-radius:50%;border:2px solid #fff5;border-top-color:#ffd100;animation:spin .8s linear infinite}
+  .vbar button{width:auto;margin:0;padding:3px 10px;font-size:.75rem}
+  .ptab{width:100%;border-collapse:collapse;font-size:.7rem;line-height:1.3;background:#fff;color:#0f172a;position:relative;z-index:2}
+  .ptab caption{text-align:left;font-weight:800;font-size:.76rem;padding:5px 8px;background:#fef3c7;border-block:1.5px solid #0f172a}
+  .ptab td{padding:4px 6px;border-bottom:1px solid #94a3b8;vertical-align:top;overflow-wrap:anywhere}
+  .ptab tr{break-inside:avoid}
+  .ptab .pq{width:58px;text-align:center;border-right:1.5px solid #0f172a;background:#f1f5f9;font-weight:700}
+  .ptab .pq b{display:block;font-size:1.05rem;line-height:1.1}
+  .ptab .pw{width:82px;text-align:right;white-space:nowrap}
+  .pst{display:inline-block;border:1px solid #b45309;color:#92400e;background:#fffbeb;border-radius:4px;padding:0 5px;font-weight:800;font-size:.62rem}
+  @media print{.vbar{display:none!important}}
+  .hl{margin:3px 0;padding:2px 7px;border-radius:5px;font-weight:900;font-size:.8rem;border-left:4px solid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .hl-name{background:#fff3a3;border-color:#c41e3a}.hl-name .t-line{margin:0}
+  .hl-time{background:#dbeafe;border-color:#1d4ed8}
+  .hl-flav{background:#fce7f3;border-color:#be185d}
+  .detail{text-align:start;direction:ltr}.detail [dir=auto]{text-align:start}
+  .pbanner{position:relative;z-index:2;border:1.5px solid #9b1529;border-radius:8px;overflow:auto;max-height:240px;background:#fff;margin-bottom:8px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .pfoot{max-height:none;overflow:visible;margin:8px}
+  .pbh{position:sticky;top:0;background:#9b1529;color:#fff;font-weight:800;font-size:.76rem;padding:5px 9px}
+  .pbr{display:flex;gap:8px;align-items:flex-start;width:100%;margin:0;padding:5px 8px;border:0;border-bottom:1px solid #e2e8f0;border-radius:0;box-shadow:none;background:#fff;color:#0f172a;text-align:left;font:inherit;font-size:.72rem;break-inside:avoid}
+  .pbr .pq{flex:0 0 62px;text-align:center;font-weight:900;font-size:.82rem;background:#ffd100;border-radius:5px;padding:4px 2px}
+  .pbr .pd{flex:1;min-width:0;overflow-wrap:anywhere}.pbr .pm,.pbr .px{display:block;font-weight:500;white-space:pre-wrap}
+  .pbr mark{background:#fff3a3;font-weight:800;padding:0 3px;border-radius:3px}
+  .pcards{position:relative;z-index:2;display:flex;flex-wrap:wrap;gap:6px;padding:8px}
+  .pcard{width:165px;border:1.5px dashed #b45309;border-radius:8px;background:#fffbeb;padding:5px 8px;text-align:right;font-size:.72rem;display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 6px}
+  .pcard .nums{background:#ffd100;border-radius:4px;padding:0 6px}
+  .pcard p{margin:0;width:100%;line-height:1.7}
+  .mq{overflow:hidden;white-space:nowrap;background:#9b1529;border-radius:8px;margin-bottom:8px;direction:ltr}
+  .mqt{display:inline-block;position:relative;animation:mq linear infinite}
+  .mq:hover .mqt,.mq:active .mqt{animation-play-state:paused}
+  @keyframes mq{from{left:0;transform:translateX(-100%)}to{left:100%;transform:translateX(0)}}
+  .mq button{display:inline-block;width:auto;margin:0;padding:6px 18px;background:none;box-shadow:none;border-radius:0;font-size:.78rem}
+  .mq mark{background:#ffd100;border-radius:4px;padding:0 4px;font-weight:900}
+  @media print{.pcards,.mq{display:none!important}}
 </style>
 </head>
 <body>
@@ -520,6 +561,7 @@
 </header>
 <div class="loading-overlay" id="loadingOverlay"><div class="spinner"></div></div>
 <div class="toast-host" id="toastHost"></div>
+<div class="vbar" id="vbar" role="status" aria-live="polite"></div>
 <div class="drawer-bg" id="drawerBg" onclick="closeDrawer()"></div>
 <div class="drawer" id="drawer">
   <h3>Menu</h3>
@@ -670,7 +712,8 @@
     <label style="display:flex;align-items:center;gap:8px;margin-top:8px">
       <input type="checkbox" id="ePicChg" style="width:auto"/> Picture charges
     </label>
-    <label>Delivery date / time (if any)</label><input id="eDelivery" placeholder="e.g. 12 Nov · 6 PM"/>
+    <label>Delivery date / time (if any)</label><input id="eDelivery" placeholder="e.g. 10:00 AM"/>
+    <label>Note (box / packing)</label><input id="eNote"/>
     <div class="row">
       <button class="secondary" onclick="closeModal()">Cancel</button>
       <button class="red" onclick="deleteTicket()">Delete</button>
@@ -829,7 +872,7 @@ function collectPendingOrders(sideFilter){
       }
       sides.forEach(side => {
         (s[side]||[]).forEach(o => {
-          out.push({ date:k, side, shopName: o.shopName||"—", qty: o.qty||"" });
+          out.push({ date:k, side, shopName: o.shopName||"—", qty: o.qty||"", o });
         });
       });
     });
@@ -852,15 +895,9 @@ function pendingBoxesHtml(mode){
   }
   const list = collectPendingOrders(filter);
   if (!list.length) return "";
-  return `<div class="pend-wrap">` + list.map(p => {
-    const typ = sideLabelShort(p.side);
-    return `<div class="pend-box">
-      <div class="pb-shop">${esc(p.shopName)}</div>
-      <div class="pb-st">Item: ${esc(typ)} · Status: Pending</div>
-      <div class="pb-date">Date: ${esc(p.date)}</div>
-      <div class="pb-msg">یہ آئٹم ابھی پینڈنگ ہے، براہِ کرم اس کی پروڈکشن ${esc(p.date)} کو کر دی جائے۔</div>
-    </div>`;
-  }).join("") + `</div>`;
+  return `<div class="pcards">` + list.map(p => `<div class="pcard" dir="rtl">
+    <b dir="auto">${esc(p.shopName)}</b><span class="nums" dir="ltr">${esc(fmtQty(p.qty)||"—")}</span>
+    <p>یہ ${p.side==="fc"?"کیک":"آرڈر"} <bdi dir="ltr">${esc(p.date)}</bdi> تاریخ کا ہے، اسے اسی تاریخ کو تیار کیا جائے۔</p></div>`).join("") + `</div>`;
 }
 function listFuturePendingDays(){
   const t0 = todayStr();
@@ -1113,6 +1150,7 @@ function completeSlot(){
 function ensureDay(){ ensureDayLocal(); saveDbLocal(); }
 function saveDb(){
   ensureDayLocal();
+  db[day].updatedAt = Date.now();
   saveDbLocal();
   saveDayOnline();
 }
@@ -1125,7 +1163,7 @@ async function saveDayOnlineFor(dayKey){
       slotLabel: db[dayKey].slotLabel||"2nd Orders",
       specialNote: db[dayKey].specialNote||"",
       auditLogs: db[dayKey].auditLogs||[],
-      updatedAt: Date.now()
+      updatedAt: db[dayKey].updatedAt || Date.now()
     };
     await fetch(DB + "/orderdesk_days/" + encodeURIComponent(dayKey) + ".json", {
       method: "PUT",
@@ -1167,6 +1205,10 @@ async function loadDayOnline(){
         render();
         return;
       }
+      if (db[selected] && (db[selected].updatedAt||0) > (j.updatedAt||0)) {
+        sheetIndex = 0; setStatus("Local (newer) · " + selected); render();
+        saveDayOnlineFor(selected); return;
+      }
       if (Array.isArray(j.sheets)) {
         const sheets = j.sheets.length ? j.sheets : [ emptySheet() ];
         db[selected] = {
@@ -1174,7 +1216,8 @@ async function loadDayOnline(){
           history: Array.isArray(j.history) ? j.history : [],
           slotLabel: j.slotLabel || "2nd Orders",
           specialNote: typeof j.specialNote === "string" ? j.specialNote : "",
-          auditLogs: Array.isArray(j.auditLogs) ? j.auditLogs : []
+          auditLogs: Array.isArray(j.auditLogs) ? j.auditLogs : [],
+          updatedAt: j.updatedAt || 0
         };
         sheetIndex = 0;
         saveDbLocal();
@@ -1431,38 +1474,25 @@ function ticketHtml(o, i, side){
   const shop = (o.shopName || "—").trim() || "—";
   const deliverTo = (o.deliverTo || "").trim();
   const tl = typeLabel(side);
-  const flav = o.flavour ? `<div class="t-line"><b>Flav.</b> ${esc(o.flavour)}</div>` : "";
-  const rate = o.rateNote ? `<div class="t-line"><b>Rate.</b> ${esc(o.rateNote)}</div>` : "";
-  const deliv = (o.delivery || "").trim();
-  let det = (o.detailUrdu || "").trim();
-  const q = (o.qty || "").trim();
-  if (q && det) {
-    const low = det.toLowerCase();
-    const ql = q.toLowerCase();
-    if (low.startsWith(ql)) det = det.slice(q.length).replace(/^[\s\n\-–—:]+/, "").trim();
-  }
-  const detailBlock = (q || det)
-    ? `<div class="detail">${q ? qtyHtml(q) + (det ? "\n" : "") : ""}${det ? esc(det) : ""}</div>`
-    : "";
-  const pic = o.pictureCharges ? `<div class="pic-chg">PHOTO / PICTURE CHARGES</div>` : "";
   const moved = (o.movedFrom || (o.originalDay && o.originalDay !== day)) ? " moved-hl" : "";
   const deliverLine = (deliverTo && deliverTo.toLowerCase() !== shop.toLowerCase())
     ? `<div class="t-delivery" style="background:#fef3c7;border-color:#f59e0b;color:#92400e;">📍 Deliver to: <b>${esc(deliverTo)}</b></div>`
     : "";
+  const pic = o.pictureCharges ? `<div class="pic-chg">PHOTO / PICTURE CHARGES</div>` : "";
   return `<div class="ticket${moved}" onclick="openEdit('${side}',${i})">
     ${pic}
     <div class="type-badge ${tl.cls}">${esc(tl.en)} · ${esc(tl.ur)}</div>
     <div class="t-head">
       <span class="t-no">${esc(prefix+" "+(i+1))}</span>
       <span class="t-shop">${esc(shop)}</span>
-      <span class="t-qty">${qtyHtml(o.qty||"")}</span>
+      <span class="t-qty">${qtyHtml(fmtQty(o.qty))}</span>
     </div>
-    ${namesBlock(o)}
-    ${flav}
-    ${rate}
+    <div class="hl hl-name">${namesBlock(o)}</div>
+    ${o.delivery ? `<div class="hl hl-time">Delivery: ${esc(fmtTime(o.delivery))}</div>` : ""}
+    ${o.flavour ? `<div class="hl hl-flav">Flav: ${esc(o.flavour)}</div>` : ""}
+    ${o.rateNote ? `<div class="t-line"><b>Rate.</b> ${esc(o.rateNote)}</div>` : ""}
     ${deliverLine}
-    ${deliv ? `<div class="t-delivery">Time: ${esc(deliv)}</div>` : ""}
-    ${detailBlock}
+    <div class="detail">${o.qty ? `<div>${qtyHtml(fmtQty(o.qty))}</div>` : ""}<div dir="auto">${esc(o.detailUrdu||"")}</div>${o.note ? `<div dir="auto"><b>نوٹ:</b> ${esc(o.note)}</div>` : ""}</div>
     <div style="margin-top:4px;text-align:right;" onclick="event.stopPropagation()">
       <button type="button" class="sm" style="width:auto;padding:3px 8px;font-size:10px;background:#25D366;border-radius:8px;"
         onclick="shareOrderWhatsApp('${side}',${i},event)" title="WhatsApp">📲</button>
@@ -1529,6 +1559,7 @@ async function saveSpecialNote(){
     } catch(e) { console.warn(e); }
   }
   db[day].specialNote = note;
+  delete $("specialNote").dataset.dirty;
   if ($("specialNote")) $("specialNote").value = note;
   saveDb();
   render();
@@ -1819,22 +1850,17 @@ function render(){
     });
   }
   if ($("specialNote") && !viewingHistory()) {
-    $("specialNote").value = db[day].specialNote || "";
+    if ($("specialNote").dataset.dirty !== day) $("specialNote").value = db[day].specialNote || "";
   }
   // Today-only pending banner for future-dated orders
   const host = $("todayPendingHost");
   if (host) {
     host.innerHTML = "";
-    if (!viewingHistory() && day === todayStr()) {
-      const pend = listFuturePendingDays();
+    if (!viewingHistory()) {
+      const pend = collectPendingOrders(null);
       if (pend.length) {
-        const shops = collectPendingOrders(null).map(x => x.shopName).filter(Boolean);
-        const uniq = [...new Set(shops)].slice(0, 12).join(", ");
-        const bits = pend.map(p => `${p.date} (${p.total})`).join(", ");
-        host.innerHTML = `<div class="pending-banner">
-          <span><b>Pending</b>${uniq ? " · " + esc(uniq) : ""} — ${esc(bits)}</span>
-          <button type="button" onclick="viewPendingDate('${pend[0].date}')">View</button>
-        </div>`;
+        host.innerHTML = `<div class="mq"><div class="mqt" style="animation-duration:${Math.max(14, pend.length*7)}s">` + pend.map(x =>
+          `<button type="button" onclick="viewPendingDate('${esc(x.date)}')">⏳ ${esc(x.shopName)} · <mark>${esc(fmtQty(x.qty)||"—")}</mark> · ${esc(x.date)}</button>`).join("") + `</div></div>`;
       }
     }
   }
@@ -1888,6 +1914,7 @@ function openEdit(side,i){
   $("eFlavour").value = o.flavour||"";
   $("eDetail").value = o.detailUrdu||"";
   if ($("eDelivery")) $("eDelivery").value = o.delivery||"";
+  $("eNote").value = o.note||"";
   $("modal").classList.add("show");
 }
 function closeModal(){ $("modal").classList.remove("show"); editRef=null; }
@@ -1920,6 +1947,7 @@ function saveTicket(){
   o.flavour=$("eFlavour").value.trim();
   o.detailUrdu=$("eDetail").value.trim();
   o.delivery=($("eDelivery")&&$("eDelivery").value||"").trim();
+  o.note = $("eNote").value.trim();
   o.pictureCharges = !!( $("ePicChg") && $("ePicChg").checked );
   o.updatedAt = Date.now();
 
@@ -2022,7 +2050,12 @@ function placeOrder(item, side){
   const max = maxPerSheet();
   if (!["sweets","fc","other","dry"].includes(side)) side = "other";
   let s = curSheet();
-  if (sheetTotal(s) >= max) { newSheet(); s = curSheet(); }
+  if (sheetTotal(s) >= max) {
+    const free = db[day].sheets.findIndex(x => sheetTotal(x) < max);
+    if (free < 0) { newSheet(); s = curSheet(); } else { sheetIndex = free; s = curSheet(); }
+  }
+  item.id = item.id || ("o" + Date.now().toString(36) + Math.random().toString(36).slice(2,7));
+  item.qty = fmtQty(item.qty); item.delivery = fmtTime(item.delivery);
   if (!item.originalDay) item.originalDay = day;
   if (!item.originalSide) item.originalSide = side;
   s[side].push(item);
@@ -2057,7 +2090,10 @@ function normalize(o, type){
     originalDay: o.originalDay || day,
     originalSide: o.originalSide || type || "sweets",
     pictureCharges: !!o.pictureCharges,
-    movedAt: o.movedAt || null
+    movedAt: o.movedAt || null,
+    movedFrom: o.movedFrom || "",
+    note: o.note || "",
+    id: o.id || ""
   };
 }
 function addManual(side){
@@ -2068,63 +2104,29 @@ function addManual(side){
   const qty = prompt("Qty:", side==="other" ? "—" : "1 kg");
   if (qty === null) return;
   const flavour = side==="other" ? "" : (prompt("Flavour:","")||"");
-  const detail = prompt(side==="other" ? "Special note:" : "Tafseel Urdu:","")||"";
-  placeOrder(normalize({ shopName:shop, customerName:name, qty, flavour, detailUrdu:detail }, side), side);
+  const detail = prompt("Tafseel (kisi bhi zaban mein, Urdu ban jayegi):","")||"";
+  const delivery = prompt("Delivery time (e.g. 10:00 AM):","")||"";
+  const note = prompt("Note (box / packing):","")||"";
+  if (viewingHistory()){ popup("Read-only", "Switch to Current Slot to add orders."); return; }
+  const item = normalize({ shopName:shop, customerName:name, qty, flavour, detailUrdu:detail, delivery, note }, side);
+  item.raw = [`Name: ${name}`,`Qty: ${qty}`,`Flavour: ${flavour}`,`Details: ${detail}`,`Delivery: ${delivery}`,`Note: ${note}`].join("\n");
+  placeOrder(item, side);
   render();
+  queueVerify([item.id], item.raw);
 }
 
-const SYSTEM = `You are order-slip formatter for Hafiz Sweets (Pakistan).
-
-CRITICAL LANGUAGE:
-- shopName = ENGLISH only
-- names / nameOnCakeEn / HAPPY BIRTHDAY = ENGLISH only
-- detailUrdu = ALWAYS pure Urdu script (Arabic letters). NEVER English or Roman Urdu in detailUrdu.
-- qty can be "3 Pound" or "5 KG" (unit words OK in English numbers)
-
-Use ONLY customer facts. Do NOT invent decoration, colours, sponge, cream, rates.
-
-Return ONLY JSON:
-{
-  "orders": [
-    {
-      "side": "fc" | "sweets" | "other",
-      "shopName": "English shop name from first line",
-      "customerName": "",
-      "nameOnCakeEn": "English",
-      "nameOnCakeUr": "",
-      "names": [{"en":"1st English name","ur":""}],
-      "qty": "3 Pound or 10 KG",
-      "flavour": "",
-      "rateNote": "",
-      "delivery": "",
-      "needsButterConfirm": false,
-      "pictureCharges": false,
-      "detailUrdu": "صرف اردو۔ پہلی سطر مقدار۔ پھر گاہک کی تفصیل۔"
-    }
-  ]
-}
-
-detailUrdu structure (Urdu only, same order customer said):
-مثال:
-۳ پاؤنڈ کیک
-ڈبل سٹوری میں
-نیچے والا ۲ پاؤنڈ
-اوپر والا ۱ پاؤنڈ
-اندر سے چاکلیٹ سپنج باہر سے کریم سفید
-اوپر ڈیزائن پھول والا پھول نیلے رنگ میں
-نام پلیٹ پر
-
-RULES:
-1) FIRST LINE of input = shopName (English). Never inside detailUrdu.
-2) qty uses same unit customer said (Pound/KG).
-3) detailUrdu ALWAYS Urdu script. Line1 quantity type. Then only stated details. No invented lines.
-4) Cake names / H.B.D / HAPPY BIRTHDAY → names[] English (1st, 2nd, 3rd).
-5) "2 in 1" → flavour "2 in 1".
-6) Butter as possible flavour → needsButterConfirm true.
-7) side: fc = cream cake; sweets = mithai; dry = dry fruit / dry items; other = note.
-8) If customer did not say it, do not write it.
-9) If customer mentions picture/photo charges / تصویر چارج → pictureCharges true.
-`;
+const SYSTEM = `You format bakery orders for Hafiz Sweets (Pakistan). Input may be Roman Urdu, Urdu or English.
+Return ONLY JSON: {"orders":[{"side":"fc|sweets|dry|other","qty":"3 Pound","detailUrdu":"","names":[{"en":""}],"flavour":"","delivery":"10:00 AM","note":"","rateNote":"","needsButterConfirm":false,"pictureCharges":false}]}
+Rules:
+- qty: exact number first, then unit in English (Pound, Kg, gm, Box, Piece).
+- detailUrdu: ALWAYS Urdu script, whether the customer wrote English, Roman Urdu or Urdu. Never Latin letters. Clear complete lines: design, reference picture, colour, flavour, layers, preparation. Do not repeat qty, name, time or note here. Example: "تصویر کے مطابق بنانا ہے، ڈیزائن خوبصورت ہو۔ رنگ جامنی رکھنا ہے۔"
+- qty, names and delivery stay in English letters and digits.
+- names: exact English text to write on the cake or plate, spelled as given (e.g. "H.B.D Naeem").
+- delivery: HH:MM AM/PM (subah 10 bajy = 10:00 AM, shaam 5 = 05:00 PM). Empty if not given.
+- note: packaging and extra instructions in Urdu script (e.g. "اس کے ساتھ ڈبہ لازمی بھیجیں۔").
+- side: fc = cake; sweets = mithai; dry = dry items; other = anything else.
+- Never invent or drop any customer detail. The shop name is selected separately.
+- butter flavour: needsButterConfirm true. photo/picture charges: pictureCharges true.`;
 
 function extractNamesFromDetail(o){
   let det = String(o.detailUrdu || "");
@@ -2160,10 +2162,14 @@ function extractNamesFromDetail(o){
   return o;
 }
 async function aiAdd(){
+  if (window._aiBusy) return;
+  if (viewingHistory()) return popup("Read-only", "Switch to Current Slot to add orders.");
   const shopFixed = requireShop();
   if (!shopFixed) return;
   const raw = $("raw").value.trim();
   if (!raw) return popup("Empty", "Please paste or type an order first.");
+  window._aiBusy = true;
+  const added = [];
   setStatus("Loading AI…");
   showLoading(true);
   try {
@@ -2180,6 +2186,7 @@ async function aiAdd(){
       parsed = JSON.parse(m[0]);
     }
     const list = Array.isArray(parsed.orders) ? parsed.orders : [];
+    if (!list.length) throw new Error("No order found in the text. Your text is kept.");
     async function handleOne(o){
       let side = (o.side||"").toLowerCase();
       if (side !== "fc" && side !== "sweets" && side !== "other" && side !== "dry") {
@@ -2198,7 +2205,6 @@ async function aiAdd(){
         }
       }
       // Move HAPPY BIRTHDAY / English name lines out of detail into names
-      o = extractNamesFromDetail(o);
       // 2 in 1 → flavour
       if (!o.flavour && /2\s*in\s*1|2in1|دو\s*ان\s*ون/i.test(String(o.detailUrdu||"")+" "+String(o.flavour||""))) {
         o.flavour = "2 in 1";
@@ -2219,16 +2225,21 @@ async function aiAdd(){
         }
         // if No: leave text in detail as item name (do not force rate)
       }
-      placeOrder(normalize(o, side), side);
+      const item = normalize(o, side);
+      item.raw = raw;
+      placeOrder(item, side);
+      added.push(item.id);
     }
     for (const o of list) { await handleOne(o); }
     $("raw").value = "";
     render();
+    queueVerify(added, raw);
     setStatus("Added via " + (window._lastAiVia || "AI"));
   } catch(e) {
     cachedKey = "";
     setStatus("Error"); popup("AI error", String(e.message||e));
   } finally {
+    window._aiBusy = false;
     showLoading(false);
   }
 }
@@ -2269,716 +2280,8 @@ function printMode(mode){
     return;
   }
   function flatten(sheets){
-    const out = { sweets:[], fc:[], other:[] };
+    const out = { sweets:[], fc:[], other:[], dry:[] };
     sheets.forEach(s => {
       const f = filterSheet(s, mode);
       out.sweets.push(...(f.sweets||[]));
-      out.fc.push(...(f.fc||[]));
-      out.other.push(...(f.other||[]));
-    });
-    return out;
-  }
-  const flat = flatten(filtered);
-  const chunks = [];
-  const orderList = [];
-  (flat.sweets||[]).forEach(o => orderList.push({side:"sweets", o}));
-  (flat.fc||[]).forEach(o => orderList.push({side:"fc", o}));
-  (flat.other||[]).forEach(o => orderList.push({side:"other", o}));
-  // Max 8 orders per printed page — rest on next page
-  for (let i=0; i<orderList.length; i+=8) {
-    const slice = orderList.slice(i, i+8);
-    const sh = { sweets:[], fc:[], other:[] };
-    slice.forEach(it => sh[it.side].push(it.o));
-    chunks.push(sh);
-  }
-  if (!chunks.length) chunks.push({ sweets:[], fc:[], other:[] });
-  applyPrintOrientation();
-  area.innerHTML = chunks.map((s,i)=>buildSheetHtml(s, i, chunks.length, mode)).join("");
-  setTimeout(() => {
-    window.print();
-    render();
-  }, 150);
-}
-function applyPrintOrientation(){
-  const sel = $("printOrient");
-  const orient = (sel && sel.value) || localStorage.getItem("od_orient") || "landscape";
-  if (sel) localStorage.setItem("od_orient", orient);
-  let st = document.getElementById("printOrientStyle");
-  if (!st) {
-    st = document.createElement("style");
-    st.id = "printOrientStyle";
-    document.head.appendChild(st);
-  }
-  st.textContent = `@page { size: A4 ${orient}; margin: 5mm; }`;
-}
-function exportPdf(){
-  if (isFutureDay(day)) {
-    popup("PDF blocked", "Future pending orders cannot be exported as PDF.");
-    return;
-  }
-  printMode("all");
-}
-
-function printDay(){ printMode("all"); }
-function exportDay(){
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(db[day],null,2)],{type:"application/json"}));
-  a.download = "orders-"+day+".json"; a.click();
-}
-
-
-
-const SHOP_PATH = "/orderdesk_shops";
-const NULL_PATH = "/orderdesk_null_notify";
-
-function msgTemplate(type, shopName){
-  const s = shopName || "Shop";
-  if (type === "null_bakery") {
-    return "Assalam-o-Alaikum, Dear " + s + ", aap ki bakery ki demand null kar di gayi hai. Mazeed maloomat ke liye WhatsApp ya call karein: 03257436319\n\nShop: " + s;
-  }
-  if (type === "null_sweet") {
-    return "Assalam-o-Alaikum, Dear " + s + ", aap ki sweet ki demand null kar di gayi hai. Mazeed maloomat ke liye WhatsApp ya call karein: 03257436319\n\nShop: " + s;
-  }
-  if (type === "ok_bakery") {
-    return "Assalamu Alaikum! Dear " + s + ", aap ki bakery ki demand kamyabi ke sath add ho chuki hai. 📦✅\n\nShop: " + s;
-  }
-  if (type === "ok_sweet") {
-    return "Assalamu Alaikum! Dear " + s + ", aap ki sweet ki demand kamyabi ke sath add ho chuki hai. 🍬✅\n\nShop: " + s;
-  }
-  return "";
-}
-
-async function loadJobStatus(){
-  const box = $("jobStatusBox");
-  if (!box) return;
-  box.innerHTML = "Loading…";
-  try {
-    const r = await fetch(DB + NULL_PATH + ".json?t=" + Date.now());
-    const j = r.ok ? await r.json() : null;
-    if (!j) { box.innerHTML = "<span style=\"color:#94a3b8\">No jobs yet.</span>"; return; }
-    const rows = Object.keys(j).map(id => Object.assign({id}, j[id] || {}));
-    rows.sort((a,b) => (b.createdAt||0) - (a.createdAt||0));
-    box.innerHTML = rows.slice(0, 30).map(o => {
-      const st = (o.status || "pending");
-      const color = st === "sent" ? "#4ade80" : st === "error" ? "#f87171" : "#fbbf24";
-      const err = o.error ? (" · " + o.error) : "";
-      return "<div style=\"padding:6px 0;border-bottom:1px solid #334155\">"
-        + "<b style=\"color:"+color+"\">" + esc(st.toUpperCase()) + "</b> · "
-        + esc(o.shop||"") + " · " + esc(o.phone||"") + "<br/>"
-        + "<span style=\"color:#94a3b8\">" + esc(o.channel||"") + " · " + esc(o.msgType||"") + esc(err) + "</span></div>";
-    }).join("") || "<span style=\"color:#94a3b8\">No jobs.</span>";
-  } catch (e) {
-    box.innerHTML = "Error: " + esc(e.message || String(e));
-  }
-}
-
-const DEFAULT_ALL_SHOPS = [
-  'KHUDIAN','THEENG MORE','CHUNIAN','LALYANI','STEEL BAGH','CHUNG',
-  'DAROGHY WALA','HARBANSE PURA','JORAY PUL','REHMANPURA','ALLAMA IQBAL TOWN','MULTAN CHUNGI','THOKAR NIAZ BAIG',
-  'KOT ABDUL MALIK','RACHNA TOWN','SANDA','BHATI GATE','TOKA CHOWK','GULSHAN-E-RAVI','NIAZI ADDA','NEW NIAZI ADDA','MARGHZAR',
-  'NISHAT COLONY','MAKKAH COLONY','NADARABAD','AL-FALAH TOWN','JOHAR TOWN','PECO ROAD','KAMAHAN PIND','NAWAB TOWN','ARRAYAN PIND',
-  'FACTORY SALE','LOCAL CUSTOMER'
-];
-function fillShopSelect(){
-  const opts = '<option value="">— Select shop —</option>' +
-    DEFAULT_ALL_SHOPS.map(s => '<option value="'+s+'">'+s+'</option>').join('');
-  const sel = document.getElementById('shopSelect');
-  if (sel) {
-    const cur = sel.value;
-    sel.innerHTML = opts;
-    if (cur && DEFAULT_ALL_SHOPS.includes(cur)) sel.value = cur;
-  }
-  const eShop = document.getElementById('eShop');
-  if (eShop) {
-    const cur = eShop.value;
-    eShop.innerHTML = opts;
-    if (cur) eShop.value = cur;
-  }
-  const eDel = document.getElementById('eDeliverTo');
-  if (eDel) {
-    const cur = eDel.value;
-    eDel.innerHTML = '<option value="">— Same as shop / no change —</option>' +
-      DEFAULT_ALL_SHOPS.map(s => '<option value="'+s+'">'+s+'</option>').join('');
-    if (cur) eDel.value = cur;
-  }
-  const eq = document.getElementById('editQtyQuick');
-  if (eq && !eq.dataset.ready) {
-    eq.dataset.ready = '1';
-    ['1 Pound','2 Pound','3 Pound','1 KG','2 KG','5 KG','½ KG','250 gm'].forEach(q => {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = 'secondary sm'; b.textContent = q;
-      b.onclick = () => { if ($('eQty')) $('eQty').value = q; };
-      eq.appendChild(b);
-    });
-  }
-}
-function getSelectedShop(){
-  const sel = document.getElementById('shopSelect');
-  return sel && sel.value ? sel.value.trim() : '';
-}
-function requireShop(){
-  const shop = getSelectedShop();
-  if (!shop) {
-    popup("Shop required", "Pehle upar se Shop select karein. Order text mein shop type nahi hoga.");
-    return null;
-  }
-  return shop;
-}
-function showLoading(on){
-  const el = document.getElementById('loadingOverlay');
-  if (el) el.classList.toggle('show', !!on);
-}
-function insertQty(q){
-  const ta = document.getElementById('raw');
-  if (!ta) return;
-  const v = ta.value.trim();
-  ta.value = v ? (v + '\n' + q) : q;
-  ta.focus();
-}
-function sideFullName(side){
-  if (side === 'fc') return 'Fresh Cream Cake';
-  if (side === 'sweets') return 'Sweet / Mithai';
-  if (side === 'dry') return 'Dry Item';
-  return 'Other / Special Note';
-}
-function buildWhatsAppOrderMsg(o, side){
-  const shop = (o.shopName || '—').trim();
-  const deliverTo = (o.deliverTo || '').trim();
-  const qty = (o.qty || '').trim();
-  const flav = (o.flavour || '').trim();
-  const det = (o.detailUrdu || '').trim();
-  const deliv = (o.delivery || '').trim();
-  const names = [];
-  if (o.name1) names.push(o.name1);
-  if (o.name2) names.push(o.name2);
-  if (o.name3) names.push(o.name3);
-  if (!names.length && o.nameOnCakeEn) names.push(o.nameOnCakeEn);
-  if (!names.length && o.customerName && o.customerName !== '—') names.push(o.customerName);
-
-  let lines = [];
-  lines.push('*HAFIZ SWEETS — LAL KHOOH*');
-  lines.push('Sweets & Bakers · Since 1998');
-  lines.push('────────────────');
-  lines.push('*Special Order Confirmation*');
-  lines.push('');
-  lines.push('*Shop:* ' + shop);
-  if (deliverTo && deliverTo.toLowerCase() !== shop.toLowerCase()) {
-    lines.push('*Deliver To:* ' + deliverTo);
-  }
-  lines.push('*Department:* ' + sideFullName(side));
-  if (qty) lines.push('*Quantity:* ' + qty);
-  if (flav) lines.push('*Flavour:* ' + flav);
-  if (names.length) lines.push('*Name on Item:* ' + names.join(' · '));
-  if (deliv) lines.push('*Delivery Time:* ' + deliv);
-  if (o.pictureCharges) lines.push('*Picture Charges:* Yes');
-  if (det) {
-    lines.push('');
-    lines.push('*Order Details:*');
-    lines.push(det);
-  }
-  lines.push('');
-  lines.push('────────────────');
-  lines.push('Thank you for your order.');
-  lines.push('For any query: *03257436319*');
-  lines.push('Hafiz Sweets · Head Office');
-  return lines.join('\n');
-}
-function shareOrderWhatsApp(side, idx, ev){
-  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
-  try {
-    const o = curSheet()[side][idx];
-    if (!o) return;
-    const msg = encodeURIComponent(buildWhatsAppOrderMsg(o, side));
-    window.open('https://wa.me/?text=' + msg, '_blank');
-    toast('WhatsApp', 'Opening WhatsApp…', true);
-  } catch (e) {
-    popup('Error', String(e.message || e));
-  }
-}
-
-function closeAllShops(){ $("allShopsModal").classList.remove("show"); }
-function openAllShopsPage(){
-  $("allShopsModal").classList.add("show");
-  $("allShopsStatus").textContent = "";
-  renderAllShops();
-}
-function findShopPhone(shopName){
-  const map = localShops();
-  const want = String(shopName||"").trim().toLowerCase();
-  let found = null;
-  Object.keys(map).forEach(id => {
-    const n = String((map[id]&&map[id].name)||"").trim().toLowerCase();
-    if (n === want || n.includes(want) || want.includes(n)) found = map[id];
-  });
-  return found;
-}
-function renderAllShops(){
-  const box = $("allShopsBox");
-  if (!box) return;
-  const map = localShops();
-  const names = DEFAULT_ALL_SHOPS.slice();
-  Object.keys(map).forEach(id => {
-    const n = (map[id]&&map[id].name)||"";
-    if (n && !names.some(x => x.toLowerCase()===n.toLowerCase())) names.push(n);
-  });
-  box.innerHTML = "";
-  names.forEach((name, idx) => {
-    const hit = findShopPhone(name);
-    const ph = hit ? (hit.phone||"") : "";
-    const row = document.createElement("div");
-    row.className = "ash-row";
-    const left = document.createElement("div");
-    left.innerHTML = "<b>"+esc(name)+"</b>" + (ph
-      ? ("<div class='ph'>"+esc(ph)+"</div>")
-      : ("<div class='ph' style='color:#f87171'>No number in list</div>"));
-    const nulls = document.createElement("div");
-    nulls.className = "ash-btns";
-    const dones = document.createElement("div");
-    dones.className = "ash-btns";
-    function mk(label, cls, action, kind){
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = cls;
-      b.textContent = label;
-      b.onclick = () => allShopAction(name, action, kind);
-      return b;
-    }
-    nulls.appendChild(mk("Null Bakery", "nullb", "null", "bakery"));
-    nulls.appendChild(mk("Null Sweet", "nullb", "null", "sweet"));
-    dones.appendChild(mk("Done Bakery", "doneb", "ok", "bakery"));
-    dones.appendChild(mk("Done Sweet", "doneb", "ok", "sweet"));
-    row.appendChild(left);
-    row.appendChild(nulls);
-    row.appendChild(dones);
-    box.appendChild(row);
-  });
-}
-async function allShopAction(shopName, action, kind){
-  const hit = findShopPhone(shopName);
-  if (!hit || !hit.phone) {
-    toast("Not sent", shopName + " — number list me nahi. Notification not sending.", false);
-    if ($("allShopsStatus")) $("allShopsStatus").textContent = "ERROR: no number · " + shopName;
-    return;
-  }
-  const type = action === "ok"
-    ? (kind === "sweet" ? "ok_sweet" : "ok_bakery")
-    : (kind === "sweet" ? "null_sweet" : "null_bakery");
-  const phone = normalizePhone92(hit.phone) || hit.phone;
-  let message = msgTemplate(type, shopName);
-  if (shopName && message.indexOf(shopName) < 0) message += "\n\nShop: " + shopName;
-  const channel = ($("allShopsChannel") && $("allShopsChannel").value) || "sms";
-  if ($("allShopsStatus")) $("allShopsStatus").textContent = "Queueing " + shopName + "…";
-  try {
-    const id = "n_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
-    const body = {
-      shop: shopName,
-      phone: phone,
-      message: message,
-      msgType: type,
-      channel: channel,
-      status: "pending",
-      createdAt: Date.now(),
-      day: day || todayStr()
-    };
-    const r = await fetch(DB + NULL_PATH + "/" + encodeURIComponent(id) + ".json", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body)
-    });
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    pushAudit("SMS_JOB", type + " · " + shopName + " · " + phone);
-    if ($("allShopsStatus")) $("allShopsStatus").textContent = "Queued: " + shopName + " · " + type + " · " + channel;
-    toast("Message queued", shopName + " · " + type.replace(/_/g," ") + " · " + channel + " — mobile send karega", true);
-  } catch (e) {
-    toast("Not sent", String(e.message || e), false);
-    if ($("allShopsStatus")) $("allShopsStatus").textContent = "Failed: " + (e.message||e);
-  }
-}
-
-
-function openNullShopNotify(){
-  $("nullModal").classList.add("show");
-  $("nullStatus").textContent = "";
-  loadShopList().then(() => { updateNullPreview(); loadJobStatus(); });
-}
-function closeNullModal(){ $("nullModal").classList.remove("show"); }
-
-function currentMsgType(){
-  const action = ($("nullAction") && $("nullAction").value) || "null";
-  const kind = ($("nullKind") && $("nullKind").value) || "bakery";
-  if (action === "ok") return kind === "sweet" ? "ok_sweet" : "ok_bakery";
-  return kind === "sweet" ? "null_sweet" : "null_bakery";
-}
-function updateNullPreview(){
-  const sel = $("nullShopSelect");
-  const type = currentMsgType();
-  let shop = "";
-  if (sel && sel.value) {
-    try {
-      const o = JSON.parse(sel.value);
-      shop = o.name || "";
-    } catch(e) {}
-  }
-  if ($("nullShopMsg")) $("nullShopMsg").value = msgTemplate(type, shop || "[Shop Name]");
-}
-
-function localShops(){
-  try { return JSON.parse(localStorage.getItem("od_shops_v1") || "{}"); } catch(e){ return {}; }
-}
-function saveLocalShops(map){
-  localStorage.setItem("od_shops_v1", JSON.stringify(map || {}));
-}
-function renderShopRows(map){
-  const box = $("shopListBox");
-  const sel = $("nullShopSelect");
-  if (sel) sel.innerHTML = '<option value="">— Select shop —</option>';
-  if (box) box.innerHTML = "";
-  const rows = Object.keys(map || {}).map(id => ({ id, name: (map[id]&&map[id].name)||"", phone: (map[id]&&map[id].phone)||"" }));
-  rows.sort((a,b) => a.name.localeCompare(b.name));
-  if (!rows.length) {
-    if (box) box.innerHTML = '<span style="color:#94a3b8">No shops yet. Add name + number above.</span>';
-    return;
-  }
-  rows.forEach(o => {
-    if (sel) {
-      const opt = document.createElement("option");
-      opt.value = JSON.stringify({ id: o.id, name: o.name, phone: o.phone });
-      opt.textContent = o.name + " · " + o.phone;
-      sel.appendChild(opt);
-    }
-    if (box) {
-      const div = document.createElement("div");
-      div.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid #334155";
-      const span = document.createElement("span");
-      span.innerHTML = "<b>" + esc(o.name) + "</b><br/><span style=\"color:#94a3b8\">" + esc(o.phone) + "</span>";
-      const del = document.createElement("button");
-      del.className = "secondary sm";
-      del.textContent = "Remove";
-      del.onclick = () => removeShop(o.id);
-      div.appendChild(span);
-      div.appendChild(del);
-      box.appendChild(div);
-    }
-  });
-}
-async function loadShopList(){
-  let map = localShops();
-  try {
-    const r = await fetch(DB + SHOP_PATH + ".json?t=" + Date.now());
-    if (r.ok) {
-      const j = await r.json();
-      if (j && typeof j === "object") {
-        map = Object.assign({}, map, j);
-        saveLocalShops(map);
-      }
-    }
-  } catch (e) {
-    console.warn("shop online load", e);
-  }
-  renderShopRows(map);
-}
-
-function normalizePhone92(phone){
-  let d = String(phone || "").trim().replace(/[\s-]/g, "");
-  if (d.startsWith("+")) d = d.slice(1);
-  d = d.replace(/[^0-9]/g, "");
-  if (d.startsWith("00")) d = d.slice(2);
-  if (d.length === 10 && d.startsWith("3")) d = "92" + d;
-  if (d.length === 11 && d.startsWith("03")) d = "92" + d.slice(1);
-  if (d.length === 12 && d.startsWith("92")) return "+" + d;
-  if (d.length >= 11) return "+" + d;
-  return "";
-}
-async function addShopToList(){
-  const name = ($("listShopName").value || "").trim();
-  let phone = ($("listShopPhone").value || "").trim();
-  if (!name || !phone) return popup("Required", "Enter shop name and number.");
-  phone = normalizePhone92(phone);
-  if (!phone || !phone.startsWith("+92") || phone.length < 12) {
-    return popup("Invalid number", "Number +92 se start hona chahiye (e.g. +923001234567).");
-  }
-  const id = "s_" + Date.now() + "_" + Math.random().toString(36).slice(2,6);
-  const row = { name, phone, createdAt: Date.now() };
-  const map = localShops();
-  map[id] = row;
-  saveLocalShops(map);
-  renderShopRows(map);
-  $("listShopName").value = "";
-  $("listShopPhone").value = "";
-  try {
-    await fetch(DB + SHOP_PATH + "/" + encodeURIComponent(id) + ".json", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(row)
-    });
-  } catch (e) { console.warn(e); }
-  setStatus("Shop saved: " + name);
-  updateNullPreview();
-}
-
-async function removeShop(id){
-  if (!confirm("Remove this shop from list?")) return;
-  const map = localShops();
-  delete map[id];
-  saveLocalShops(map);
-  renderShopRows(map);
-  try {
-    await fetch(DB + SHOP_PATH + "/" + encodeURIComponent(id) + ".json", { method: "DELETE" });
-  } catch (e) { console.warn(e); }
-  updateNullPreview();
-}
-
-async function sendNullNotify(){
-  const sel = $("nullShopSelect");
-  if (!sel || !sel.value) return popup("Required", "Select a shop from the list.");
-  let shopObj;
-  try { shopObj = JSON.parse(sel.value); } catch(e) {
-    return popup("Error", "Invalid shop selection.");
-  }
-  const shop = (shopObj.name || "").trim();
-  const phone = (shopObj.phone || "").trim();
-  const type = currentMsgType();
-  let message = msgTemplate(type, shop);
-  if ($("nullShopMsg") && $("nullShopMsg").value.trim()) message = $("nullShopMsg").value.trim();
-  // ensure shop mentioned at end
-  if (shop && message.indexOf(shop) < 0) message += "\n\nShop: " + shop;
-  $("nullStatus").textContent = "Sending…";
-  try {
-    const id = "n_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
-    const channel = ($("nullChannel") && $("nullChannel").value) || "sms";
-    const body = {
-      shop: shop,
-      phone: normalizePhone92(phone) || phone,
-      message: message,
-      msgType: type,
-      channel: channel,
-      status: "pending",
-      createdAt: Date.now(),
-      day: day || todayStr()
-    };
-    const r = await fetch(DB + NULL_PATH + "/" + encodeURIComponent(id) + ".json", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body)
-    });
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    $("nullStatus").textContent = "Queued · mobile will open WhatsApp (1 msg)";
-    pushAudit("SMS_JOB", type + " · " + shop + " · " + phone);
-    toast("Message queued", shop + " · job mobile pe bhej di", true);
-    setTimeout(() => closeNullModal(), 400);
-  } catch (e) {
-    $("nullStatus").textContent = "Error";
-    popup("Failed", String(e.message || e));
-  }
-}
-
-
-
-/* ========== MONTHLY SUMMARY ========== */
-function isLastDayOfMonth(dateStr) {
-  const d = new Date(dateStr + "T12:00:00");
-  const next = new Date(d);
-  next.setDate(d.getDate() + 1);
-  return next.getMonth() !== d.getMonth();
-}
-function monthKey(dateStr) {
-  return dateStr.slice(0, 7); // YYYY-MM
-}
-function daysInMonth(ym) {
-  const [y, m] = ym.split("-").map(Number);
-  const last = new Date(y, m, 0).getDate();
-  const days = [];
-  for (let i = 1; i <= last; i++) {
-    days.push(ym + "-" + String(i).padStart(2, "0"));
-  }
-  return days;
-}
-async function fetchMonthDays(ym) {
-  const days = daysInMonth(ym);
-  const results = {};
-  // load from local db first, then try online for missing
-  for (const d of days) {
-    if (db[d] && db[d].sheets) {
-      results[d] = db[d];
-    }
-  }
-  // fetch a few key days if needed (limit parallel)
-  const missing = days.filter(d => !results[d]);
-  const batch = missing.slice(0, 15); // avoid too many requests
-  await Promise.all(batch.map(async d => {
-    try {
-      const r = await fetch(DB + "/orderdesk_days/" + encodeURIComponent(d) + ".json?t=" + Date.now());
-      if (r.ok) {
-        const j = await r.json();
-        if (j && Array.isArray(j.sheets)) {
-          results[d] = j;
-          db[d] = {
-            sheets: j.sheets,
-            history: j.history || [],
-            slotLabel: j.slotLabel || "2nd Orders",
-            specialNote: j.specialNote || "",
-            auditLogs: j.auditLogs || []
-          };
-        }
-      }
-    } catch (e) {}
-  }));
-  return results;
-}
-function parseQtyNum(q) {
-  if (!q) return 0;
-  const m = String(q).match(/([\d.]+)/);
-  return m ? parseFloat(m[1]) : 0;
-}
-function aggregateMonth(monthData) {
-  let total = 0, sweets = 0, fc = 0, other = 0, dry = 0;
-  const shopSweet = {}, shopFc = {}, shopOther = {}, shopDry = {};
-  Object.keys(monthData).forEach(d => {
-    const dayObj = monthData[d];
-    (dayObj.sheets || []).forEach(s => {
-      (s.sweets || []).forEach(o => {
-        sweets++; total++;
-        const shop = (o.shopName || "—").trim() || "—";
-        if (!shopSweet[shop]) shopSweet[shop] = { count: 0, qty: 0 };
-        shopSweet[shop].count++;
-        shopSweet[shop].qty += parseQtyNum(o.qty);
-      });
-      (s.fc || []).forEach(o => {
-        fc++; total++;
-        const shop = (o.shopName || "—").trim() || "—";
-        if (!shopFc[shop]) shopFc[shop] = { count: 0, qty: 0 };
-        shopFc[shop].count++;
-        shopFc[shop].qty += parseQtyNum(o.qty);
-      });
-      (s.other || []).forEach(o => {
-        other++; total++;
-        const shop = (o.shopName || "—").trim() || "—";
-        if (!shopOther[shop]) shopOther[shop] = { count: 0, qty: 0 };
-        shopOther[shop].count++;
-        shopOther[shop].qty += parseQtyNum(o.qty);
-      });
-      (s.dry || []).forEach(o => {
-        dry++; total++;
-        const shop = (o.shopName || "—").trim() || "—";
-        if (!shopDry[shop]) shopDry[shop] = { count: 0, qty: 0 };
-        shopDry[shop].count++;
-        shopDry[shop].qty += parseQtyNum(o.qty);
-      });
-    });
-  });
-  return { total, sweets, fc, other, dry, shopSweet, shopFc, shopOther, shopDry };
-}
-function shopListHtml(map, unitLabel) {
-  const keys = Object.keys(map).sort((a,b) => map[b].count - map[a].count);
-  if (!keys.length) return "<p style='color:#666;font-size:.8rem;'>No orders</p>";
-  return keys.map(shop => {
-    const o = map[shop];
-    const qtyStr = o.qty > 0 ? (" — " + (Math.round(o.qty * 10) / 10) + " " + unitLabel) : "";
-    return `<div style="padding:4px 0;border-bottom:1px dashed #ccc;font-size:.78rem;"><b>${esc(shop)}</b> · ${o.count} order${o.count>1?"s":""}${qtyStr}</div>`;
-  }).join("");
-}
-async function showMonthlySummary() {
-  const ym = monthKey(day);
-  setStatus("Loading monthly summary…");
-  const monthData = await fetchMonthDays(ym);
-  const agg = aggregateMonth(monthData);
-  const area = $("printArea");
-  const title = "MONTHLY SUMMARY — " + ym;
-  area.innerHTML = `
-    <div class="sheet" style="max-width:900px;padding:16px;background:#fff;color:#0f172a;">
-      <div style="text-align:center;border-bottom:2px solid #0B8457;padding-bottom:8px;margin-bottom:12px;">
-        <h2 style="margin:0;font-size:1.2rem;color:#0B8457;">HAFIZ SWEETS — ${title}</h2>
-        <p style="margin:4px 0 0;font-size:.8rem;color:#555;">Lal Khooh · Monthly Order Summary</p>
-      </div>
-      <div style="background:#ecfdf5;border:1.5px solid #0B8457;border-radius:8px;padding:12px;margin-bottom:14px;text-align:center;">
-        <div style="font-size:1.4rem;font-weight:900;">Total Orders: ${agg.total}</div>
-        <div style="display:flex;justify-content:center;gap:16px;flex-wrap:wrap;margin-top:8px;font-size:.9rem;">
-          <span><b>Sweet:</b> ${agg.sweets}</span>
-          <span><b>F.C.:</b> ${agg.fc}</span>
-          <span><b>Dry:</b> ${agg.dry}</span>
-          <span><b>Other:</b> ${agg.other}</span>
-        </div>
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-        <div style="border:1.5px solid #0f172a;border-radius:6px;padding:8px;">
-          <h4 style="margin:0 0 6px;background:#d1fae5;padding:4px;text-align:center;font-size:.85rem;">FRESH CREAM LIST</h4>
-          ${shopListHtml(agg.shopFc, "Pound")}
-        </div>
-        <div style="border:1.5px solid #0f172a;border-radius:6px;padding:8px;">
-          <h4 style="margin:0 0 6px;background:#d1fae5;padding:4px;text-align:center;font-size:.85rem;">SWEET LIST</h4>
-          ${shopListHtml(agg.shopSweet, "KG")}
-        </div>
-        <div style="border:1.5px solid #0f172a;border-radius:6px;padding:8px;">
-          <h4 style="margin:0 0 6px;background:#fef3c7;padding:4px;text-align:center;font-size:.85rem;">DRY LIST</h4>
-          ${shopListHtml(agg.shopDry, "KG")}
-        </div>
-        <div style="border:1.5px solid #0f172a;border-radius:6px;padding:8px;">
-          <h4 style="margin:0 0 6px;background:#dbeafe;padding:4px;text-align:center;font-size:.85rem;">OTHER LIST</h4>
-          ${shopListHtml(agg.shopOther, "")}
-        </div>
-      </div>
-      <div style="margin-top:14px;text-align:center;font-size:.7rem;color:#64748b;border-top:1px solid #cbd5e1;padding-top:8px;">
-        Developed by Muhammad Naeem · MrCrazy Digital · ${new Date().toLocaleString()}
-      </div>
-      <div style="margin-top:10px;display:flex;gap:8px;justify-content:center;" class="no-print-ms">
-        <button type="button" onclick="window.print()" style="width:auto;padding:10px 18px;background:#0B8457;color:#fff;border:0;border-radius:8px;font-weight:700;">🖨️ Print / PDF</button>
-        <button type="button" class="secondary" onclick="render();setStatus('Back')" style="width:auto;padding:10px 18px;">Back to Sheet</button>
-      </div>
-    </div>
-  `;
-  setStatus("Monthly summary · " + ym);
-  // auto show on last day of month when opening
-}
-// Auto-trigger monthly summary hint when on last day
-function maybeShowMonthlyOnLastDay() {
-  if (isLastDayOfMonth(day)) {
-    setTimeout(() => {
-      if (confirm("Aaj month ki last date hai. Monthly Summary sheet dekhna chahte hain?")) {
-        showMonthlySummary();
-      }
-    }, 800);
-  }
-}
-
-ensureDayLocal();
-(function(){
-  const sel = document.getElementById("printOrient");
-  if (sel) sel.value = localStorage.getItem("od_orient") || "landscape";
-})();
-fillShopSelect();
-
-// Sidebar auto show/hide on hover
-(function(){
-  const layout = document.getElementById('layoutRoot');
-  const side = document.getElementById('sidebarPanel');
-  if (!layout || !side) return;
-  let hideT = null;
-  function openSide(){ clearTimeout(hideT); layout.classList.add('sidebar-open'); }
-  function closeSide(){
-    hideT = setTimeout(() => layout.classList.remove('sidebar-open'), 280);
-  }
-  side.addEventListener('mouseenter', openSide);
-  side.addEventListener('mouseleave', closeSide);
-  // mobile: tap rail toggles
-  const rail = side.querySelector('.sidebar-rail');
-  if (rail) rail.addEventListener('click', () => layout.classList.toggle('sidebar-open'));
-  // start open on desktop for first use
-  if (window.innerWidth > 960) layout.classList.add('sidebar-open');
-})();
-
-showLoading(true);
-loadDayOnline().then(() => {
-  maybeShowMonthlyOnLastDay();
-  showLoading(false);
-}).catch(() => showLoading(false));
-
-document.addEventListener("DOMContentLoaded", function(){
-  ["nullShopSelect","nullAction","nullKind"].forEach(function(id){
-    var el = document.getElementById(id);
-    if (el) el.addEventListener("change", updateNullPreview);
-  });
-  fillShopSelect();
-});
-</script>
-</body>
-</html>
+      out.fc.push(...(f.fc||[]))
