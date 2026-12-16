@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/u
 <title>Hafiz Sweets Special Order Sheet</title>
 <style>
   :root {
@@ -2284,4 +2284,805 @@ function printMode(mode){
     sheets.forEach(s => {
       const f = filterSheet(s, mode);
       out.sweets.push(...(f.sweets||[]));
-      out.fc.push(...(f.fc||[]))
+      out.fc.push(...(f.fc||[]));
+      out.other.push(...(f.other||[]));
+      out.dry.push(...(f.dry||[]));
+    });
+    return out;
+  }
+  const flat = flatten(filtered);
+  const chunks = [];
+  const orderList = [];
+  (flat.sweets||[]).forEach(o => orderList.push({side:"sweets", o}));
+  (flat.fc||[]).forEach(o => orderList.push({side:"fc", o}));
+  (flat.other||[]).forEach(o => orderList.push({side:"other", o}));
+  flat.dry.forEach(o => orderList.push({side:"dry", o}));
+  // Max 8 orders per printed page — rest on next page
+  for (let i=0; i<orderList.length; i+=8) {
+    const slice = orderList.slice(i, i+8);
+    const sh = { sweets:[], fc:[], other:[], dry:[] };
+    slice.forEach(it => sh[it.side].push(it.o));
+    chunks.push(sh);
+  }
+  if (!chunks.length) chunks.push({ sweets:[], fc:[], other:[] });
+  applyPrintOrientation();
+  area.innerHTML = chunks.map((s,i)=>buildSheetHtml(s, i, chunks.length, mode)).join("");
+  setTimeout(() => {
+    window.print();
+    render();
+  }, 150);
+}
+function applyPrintOrientation(){
+  const sel = $("printOrient");
+  const orient = (sel && sel.value) || localStorage.getItem("od_orient") || "landscape";
+  if (sel) localStorage.setItem("od_orient", orient);
+  let st = document.getElementById("printOrientStyle");
+  if (!st) {
+    st = document.createElement("style");
+    st.id = "printOrientStyle";
+    document.head.appendChild(st);
+  }
+  st.textContent = `@page { size: A4 ${orient}; margin: 5mm; }`;
+}
+function exportPdf(){
+  if (isFutureDay(day)) {
+    popup("PDF blocked", "Future pending orders cannot be exported as PDF.");
+    return;
+  }
+  printMode("all");
+}
+
+function printDay(){ printMode("all"); }
+function exportDay(){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(db[day],null,2)],{type:"application/json"}));
+  a.download = "orders-"+day+".json"; a.click();
+}
+
+
+
+const SHOP_PATH = "/orderdesk_shops";
+const NULL_PATH = "/orderdesk_null_notify";
+
+function msgTemplate(type, shopName){
+  const s = shopName || "Shop";
+  if (type === "null_bakery") {
+    return "Assalam-o-Alaikum, Dear " + s + ", aap ki bakery ki demand null kar di gayi hai. Mazeed maloomat ke liye WhatsApp ya call karein: 03257436319\n\nShop: " + s;
+  }
+  if (type === "null_sweet") {
+    return "Assalam-o-Alaikum, Dear " + s + ", aap ki sweet ki demand null kar di gayi hai. Mazeed maloomat ke liye WhatsApp ya call karein: 03257436319\n\nShop: " + s;
+  }
+  if (type === "ok_bakery") {
+    return "Assalamu Alaikum! Dear " + s + ", aap ki bakery ki demand kamyabi ke sath add ho chuki hai. 📦✅\n\nShop: " + s;
+  }
+  if (type === "ok_sweet") {
+    return "Assalamu Alaikum! Dear " + s + ", aap ki sweet ki demand kamyabi ke sath add ho chuki hai. 🍬✅\n\nShop: " + s;
+  }
+  return "";
+}
+
+async function loadJobStatus(){
+  const box = $("jobStatusBox");
+  if (!box) return;
+  box.innerHTML = "Loading…";
+  try {
+    const r = await fetch(DB + NULL_PATH + ".json?t=" + Date.now());
+    const j = r.ok ? await r.json() : null;
+    if (!j) { box.innerHTML = "<span style=\"color:#94a3b8\">No jobs yet.</span>"; return; }
+    const rows = Object.keys(j).map(id => Object.assign({id}, j[id] || {}));
+    rows.sort((a,b) => (b.createdAt||0) - (a.createdAt||0));
+    box.innerHTML = rows.slice(0, 30).map(o => {
+      const st = (o.status || "pending");
+      const color = st === "sent" ? "#4ade80" : st === "error" ? "#f87171" : "#fbbf24";
+      const err = o.error ? (" · " + o.error) : "";
+      return "<div style=\"padding:6px 0;border-bottom:1px solid #334155\">"
+        + "<b style=\"color:"+color+"\">" + esc(st.toUpperCase()) + "</b> · "
+        + esc(o.shop||"") + " · " + esc(o.phone||"") + "<br/>"
+        + "<span style=\"color:#94a3b8\">" + esc(o.channel||"") + " · " + esc(o.msgType||"") + esc(err) + "</span></div>";
+    }).join("") || "<span style=\"color:#94a3b8\">No jobs.</span>";
+  } catch (e) {
+    box.innerHTML = "Error: " + esc(e.message || String(e));
+  }
+}
+
+const DEFAULT_ALL_SHOPS = [
+  'KHUDIAN','THEENG MORE','CHUNIAN','LALYANI','STEEL BAGH','CHUNG',
+  'DAROGHY WALA','HARBANSE PURA','JORAY PUL','REHMANPURA','ALLAMA IQBAL TOWN','MULTAN CHUNGI','THOKAR NIAZ BAIG',
+  'KOT ABDUL MALIK','RACHNA TOWN','SANDA','BHATI GATE','TOKA CHOWK','GULSHAN-E-RAVI','NIAZI ADDA','NEW NIAZI ADDA','MARGHZAR',
+  'NISHAT COLONY','MAKKAH COLONY','NADARABAD','AL-FALAH TOWN','JOHAR TOWN','PECO ROAD','KAMAHAN PIND','NAWAB TOWN','ARRAYAN PIND',
+  'FACTORY SALE','LOCAL CUSTOMER'
+];
+function fillShopSelect(){
+  const opts = '<option value="">— Select shop —</option>' +
+    DEFAULT_ALL_SHOPS.map(s => '<option value="'+s+'">'+s+'</option>').join('');
+  const sel = document.getElementById('shopSelect');
+  if (sel) {
+    const cur = sel.value;
+    sel.innerHTML = opts;
+    if (cur && DEFAULT_ALL_SHOPS.includes(cur)) sel.value = cur;
+  }
+  const eShop = document.getElementById('eShop');
+  if (eShop) {
+    const cur = eShop.value;
+    eShop.innerHTML = opts;
+    if (cur) eShop.value = cur;
+  }
+  const eDel = document.getElementById('eDeliverTo');
+  if (eDel) {
+    const cur = eDel.value;
+    eDel.innerHTML = '<option value="">— Same as shop / no change —</option>' +
+      DEFAULT_ALL_SHOPS.map(s => '<option value="'+s+'">'+s+'</option>').join('');
+    if (cur) eDel.value = cur;
+  }
+  const eq = document.getElementById('editQtyQuick');
+  if (eq && !eq.dataset.ready) {
+    eq.dataset.ready = '1';
+    ['1 Pound','2 Pound','3 Pound','1 KG','2 KG','5 KG','½ KG','250 gm'].forEach(q => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'secondary sm'; b.textContent = q;
+      b.onclick = () => { if ($('eQty')) $('eQty').value = q; };
+      eq.appendChild(b);
+    });
+  }
+}
+function getSelectedShop(){
+  const sel = document.getElementById('shopSelect');
+  return sel && sel.value ? sel.value.trim() : '';
+}
+function requireShop(){
+  const shop = getSelectedShop();
+  if (!shop) {
+    popup("Shop required", "Pehle upar se Shop select karein. Order text mein shop type nahi hoga.");
+    return null;
+  }
+  return shop;
+}
+function showLoading(on){
+  const el = document.getElementById('loadingOverlay');
+  if (el) el.classList.toggle('show', !!on);
+}
+function insertQty(q){
+  const ta = document.getElementById('raw');
+  if (!ta) return;
+  const v = ta.value.trim();
+  ta.value = v ? (v + '\n' + q) : q;
+  ta.focus();
+}
+function sideFullName(side){
+  if (side === 'fc') return 'Fresh Cream Cake';
+  if (side === 'sweets') return 'Sweet / Mithai';
+  if (side === 'dry') return 'Dry Item';
+  return 'Other / Special Note';
+}
+function buildWhatsAppOrderMsg(o, side){
+  const shop = (o.shopName || '—').trim();
+  const deliverTo = (o.deliverTo || '').trim();
+  const qty = (o.qty || '').trim();
+  const flav = (o.flavour || '').trim();
+  const det = (o.detailUrdu || '').trim();
+  const deliv = (o.delivery || '').trim();
+  const names = [];
+  if (o.name1) names.push(o.name1);
+  if (o.name2) names.push(o.name2);
+  if (o.name3) names.push(o.name3);
+  if (!names.length && o.nameOnCakeEn) names.push(o.nameOnCakeEn);
+  if (!names.length && o.customerName && o.customerName !== '—') names.push(o.customerName);
+
+  let lines = [];
+  lines.push('*HAFIZ SWEETS — LAL KHOOH*');
+  lines.push('Sweets & Bakers · Since 1998');
+  lines.push('────────────────');
+  lines.push('*Special Order Confirmation*');
+  lines.push('');
+  lines.push('*Shop:* ' + shop);
+  if (deliverTo && deliverTo.toLowerCase() !== shop.toLowerCase()) {
+    lines.push('*Deliver To:* ' + deliverTo);
+  }
+  lines.push('*Department:* ' + sideFullName(side));
+  lines.push('');
+  lines.push(...orderLines(o));
+  if (o.pictureCharges) lines.push('*Picture Charges:* Yes');
+  lines.push('');
+  lines.push('────────────────');
+  lines.push('Thank you for your order.');
+  lines.push('For any query: *03257436319*');
+  lines.push('Hafiz Sweets · Head Office');
+  return lines.join('\n');
+}
+function shareOrderWhatsApp(side, idx, ev){
+  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+  try {
+    const o = curSheet()[side][idx];
+    if (!o) return;
+    const msg = encodeURIComponent(buildWhatsAppOrderMsg(o, side));
+    window.open('https://wa.me/?text=' + msg, '_blank');
+    toast('WhatsApp', 'Opening WhatsApp…', true);
+  } catch (e) {
+    popup('Error', String(e.message || e));
+  }
+}
+
+function closeAllShops(){ $("allShopsModal").classList.remove("show"); }
+function openAllShopsPage(){
+  $("allShopsModal").classList.add("show");
+  $("allShopsStatus").textContent = "";
+  renderAllShops();
+}
+function findShopPhone(shopName){
+  const map = localShops();
+  const want = String(shopName||"").trim().toLowerCase();
+  let found = null;
+  Object.keys(map).forEach(id => {
+    const n = String((map[id]&&map[id].name)||"").trim().toLowerCase();
+    if (n === want || n.includes(want) || want.includes(n)) found = map[id];
+  });
+  return found;
+}
+function renderAllShops(){
+  const box = $("allShopsBox");
+  if (!box) return;
+  const map = localShops();
+  const names = DEFAULT_ALL_SHOPS.slice();
+  Object.keys(map).forEach(id => {
+    const n = (map[id]&&map[id].name)||"";
+    if (n && !names.some(x => x.toLowerCase()===n.toLowerCase())) names.push(n);
+  });
+  box.innerHTML = "";
+  names.forEach((name, idx) => {
+    const hit = findShopPhone(name);
+    const ph = hit ? (hit.phone||"") : "";
+    const row = document.createElement("div");
+    row.className = "ash-row";
+    const left = document.createElement("div");
+    left.innerHTML = "<b>"+esc(name)+"</b>" + (ph
+      ? ("<div class='ph'>"+esc(ph)+"</div>")
+      : ("<div class='ph' style='color:#f87171'>No number in list</div>"));
+    const nulls = document.createElement("div");
+    nulls.className = "ash-btns";
+    const dones = document.createElement("div");
+    dones.className = "ash-btns";
+    function mk(label, cls, action, kind){
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = cls;
+      b.textContent = label;
+      b.onclick = () => allShopAction(name, action, kind);
+      return b;
+    }
+    nulls.appendChild(mk("Null Bakery", "nullb", "null", "bakery"));
+    nulls.appendChild(mk("Null Sweet", "nullb", "null", "sweet"));
+    dones.appendChild(mk("Done Bakery", "doneb", "ok", "bakery"));
+    dones.appendChild(mk("Done Sweet", "doneb", "ok", "sweet"));
+    row.appendChild(left);
+    row.appendChild(nulls);
+    row.appendChild(dones);
+    box.appendChild(row);
+  });
+}
+async function allShopAction(shopName, action, kind){
+  const hit = findShopPhone(shopName);
+  if (!hit || !hit.phone) {
+    toast("Not sent", shopName + " — number list me nahi. Notification not sending.", false);
+    if ($("allShopsStatus")) $("allShopsStatus").textContent = "ERROR: no number · " + shopName;
+    return;
+  }
+  const type = action === "ok"
+    ? (kind === "sweet" ? "ok_sweet" : "ok_bakery")
+    : (kind === "sweet" ? "null_sweet" : "null_bakery");
+  const phone = normalizePhone92(hit.phone) || hit.phone;
+  let message = msgTemplate(type, shopName);
+  if (shopName && message.indexOf(shopName) < 0) message += "\n\nShop: " + shopName;
+  const channel = ($("allShopsChannel") && $("allShopsChannel").value) || "sms";
+  if ($("allShopsStatus")) $("allShopsStatus").textContent = "Queueing " + shopName + "…";
+  try {
+    const id = "n_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
+    const body = {
+      shop: shopName,
+      phone: phone,
+      message: message,
+      msgType: type,
+      channel: channel,
+      status: "pending",
+      createdAt: Date.now(),
+      day: day || todayStr()
+    };
+    const r = await fetch(DB + NULL_PATH + "/" + encodeURIComponent(id) + ".json", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    pushAudit("SMS_JOB", type + " · " + shopName + " · " + phone);
+    if ($("allShopsStatus")) $("allShopsStatus").textContent = "Queued: " + shopName + " · " + type + " · " + channel;
+    toast("Message queued", shopName + " · " + type.replace(/_/g," ") + " · " + channel + " — mobile send karega", true);
+  } catch (e) {
+    toast("Not sent", String(e.message || e), false);
+    if ($("allShopsStatus")) $("allShopsStatus").textContent = "Failed: " + (e.message||e);
+  }
+}
+
+
+function openNullShopNotify(){
+  $("nullModal").classList.add("show");
+  $("nullStatus").textContent = "";
+  loadShopList().then(() => { updateNullPreview(); loadJobStatus(); });
+}
+function closeNullModal(){ $("nullModal").classList.remove("show"); }
+
+function currentMsgType(){
+  const action = ($("nullAction") && $("nullAction").value) || "null";
+  const kind = ($("nullKind") && $("nullKind").value) || "bakery";
+  if (action === "ok") return kind === "sweet" ? "ok_sweet" : "ok_bakery";
+  return kind === "sweet" ? "null_sweet" : "null_bakery";
+}
+function updateNullPreview(){
+  const sel = $("nullShopSelect");
+  const type = currentMsgType();
+  let shop = "";
+  if (sel && sel.value) {
+    try {
+      const o = JSON.parse(sel.value);
+      shop = o.name || "";
+    } catch(e) {}
+  }
+  if ($("nullShopMsg")) $("nullShopMsg").value = msgTemplate(type, shop || "[Shop Name]");
+}
+
+function localShops(){
+  try { return JSON.parse(localStorage.getItem("od_shops_v1") || "{}"); } catch(e){ return {}; }
+}
+function saveLocalShops(map){
+  localStorage.setItem("od_shops_v1", JSON.stringify(map || {}));
+}
+function renderShopRows(map){
+  const box = $("shopListBox");
+  const sel = $("nullShopSelect");
+  if (sel) sel.innerHTML = '<option value="">— Select shop —</option>';
+  if (box) box.innerHTML = "";
+  const rows = Object.keys(map || {}).map(id => ({ id, name: (map[id]&&map[id].name)||"", phone: (map[id]&&map[id].phone)||"" }));
+  rows.sort((a,b) => a.name.localeCompare(b.name));
+  if (!rows.length) {
+    if (box) box.innerHTML = '<span style="color:#94a3b8">No shops yet. Add name + number above.</span>';
+    return;
+  }
+  rows.forEach(o => {
+    if (sel) {
+      const opt = document.createElement("option");
+      opt.value = JSON.stringify({ id: o.id, name: o.name, phone: o.phone });
+      opt.textContent = o.name + " · " + o.phone;
+      sel.appendChild(opt);
+    }
+    if (box) {
+      const div = document.createElement("div");
+      div.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid #334155";
+      const span = document.createElement("span");
+      span.innerHTML = "<b>" + esc(o.name) + "</b><br/><span style=\"color:#94a3b8\">" + esc(o.phone) + "</span>";
+      const del = document.createElement("button");
+      del.className = "secondary sm";
+      del.textContent = "Remove";
+      del.onclick = () => removeShop(o.id);
+      div.appendChild(span);
+      div.appendChild(del);
+      box.appendChild(div);
+    }
+  });
+}
+async function loadShopList(){
+  let map = localShops();
+  try {
+    const r = await fetch(DB + SHOP_PATH + ".json?t=" + Date.now());
+    if (r.ok) {
+      const j = await r.json();
+      if (j && typeof j === "object") {
+        map = Object.assign({}, map, j);
+        saveLocalShops(map);
+      }
+    }
+  } catch (e) {
+    console.warn("shop online load", e);
+  }
+  renderShopRows(map);
+}
+
+function normalizePhone92(phone){
+  let d = String(phone || "").trim().replace(/[\s-]/g, "");
+  if (d.startsWith("+")) d = d.slice(1);
+  d = d.replace(/[^0-9]/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  if (d.length === 10 && d.startsWith("3")) d = "92" + d;
+  if (d.length === 11 && d.startsWith("03")) d = "92" + d.slice(1);
+  if (d.length === 12 && d.startsWith("92")) return "+" + d;
+  if (d.length >= 11) return "+" + d;
+  return "";
+}
+async function addShopToList(){
+  const name = ($("listShopName").value || "").trim();
+  let phone = ($("listShopPhone").value || "").trim();
+  if (!name || !phone) return popup("Required", "Enter shop name and number.");
+  phone = normalizePhone92(phone);
+  if (!phone || !phone.startsWith("+92") || phone.length < 12) {
+    return popup("Invalid number", "Number +92 se start hona chahiye (e.g. +923001234567).");
+  }
+  const id = "s_" + Date.now() + "_" + Math.random().toString(36).slice(2,6);
+  const row = { name, phone, createdAt: Date.now() };
+  const map = localShops();
+  map[id] = row;
+  saveLocalShops(map);
+  renderShopRows(map);
+  $("listShopName").value = "";
+  $("listShopPhone").value = "";
+  try {
+    await fetch(DB + SHOP_PATH + "/" + encodeURIComponent(id) + ".json", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(row)
+    });
+  } catch (e) { console.warn(e); }
+  setStatus("Shop saved: " + name);
+  updateNullPreview();
+}
+
+async function removeShop(id){
+  if (!confirm("Remove this shop from list?")) return;
+  const map = localShops();
+  delete map[id];
+  saveLocalShops(map);
+  renderShopRows(map);
+  try {
+    await fetch(DB + SHOP_PATH + "/" + encodeURIComponent(id) + ".json", { method: "DELETE" });
+  } catch (e) { console.warn(e); }
+  updateNullPreview();
+}
+
+async function sendNullNotify(){
+  const sel = $("nullShopSelect");
+  if (!sel || !sel.value) return popup("Required", "Select a shop from the list.");
+  let shopObj;
+  try { shopObj = JSON.parse(sel.value); } catch(e) {
+    return popup("Error", "Invalid shop selection.");
+  }
+  const shop = (shopObj.name || "").trim();
+  const phone = (shopObj.phone || "").trim();
+  const type = currentMsgType();
+  let message = msgTemplate(type, shop);
+  if ($("nullShopMsg") && $("nullShopMsg").value.trim()) message = $("nullShopMsg").value.trim();
+  // ensure shop mentioned at end
+  if (shop && message.indexOf(shop) < 0) message += "\n\nShop: " + shop;
+  $("nullStatus").textContent = "Sending…";
+  try {
+    const id = "n_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
+    const channel = ($("nullChannel") && $("nullChannel").value) || "sms";
+    const body = {
+      shop: shop,
+      phone: normalizePhone92(phone) || phone,
+      message: message,
+      msgType: type,
+      channel: channel,
+      status: "pending",
+      createdAt: Date.now(),
+      day: day || todayStr()
+    };
+    const r = await fetch(DB + NULL_PATH + "/" + encodeURIComponent(id) + ".json", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    $("nullStatus").textContent = "Queued · mobile will open WhatsApp (1 msg)";
+    pushAudit("SMS_JOB", type + " · " + shop + " · " + phone);
+    toast("Message queued", shop + " · job mobile pe bhej di", true);
+    setTimeout(() => closeNullModal(), 400);
+  } catch (e) {
+    $("nullStatus").textContent = "Error";
+    popup("Failed", String(e.message || e));
+  }
+}
+
+
+
+/* ========== MONTHLY SUMMARY ========== */
+function isLastDayOfMonth(dateStr) {
+  const d = new Date(dateStr + "T12:00:00");
+  const next = new Date(d);
+  next.setDate(d.getDate() + 1);
+  return next.getMonth() !== d.getMonth();
+}
+function monthKey(dateStr) {
+  return dateStr.slice(0, 7); // YYYY-MM
+}
+function daysInMonth(ym) {
+  const [y, m] = ym.split("-").map(Number);
+  const last = new Date(y, m, 0).getDate();
+  const days = [];
+  for (let i = 1; i <= last; i++) {
+    days.push(ym + "-" + String(i).padStart(2, "0"));
+  }
+  return days;
+}
+async function fetchMonthDays(ym) {
+  const days = daysInMonth(ym);
+  const results = {};
+  // load from local db first, then try online for missing
+  for (const d of days) {
+    if (db[d] && db[d].sheets) {
+      results[d] = db[d];
+    }
+  }
+  // fetch a few key days if needed (limit parallel)
+  const missing = days.filter(d => !results[d]);
+  const batch = missing.slice(0, 15); // avoid too many requests
+  await Promise.all(batch.map(async d => {
+    try {
+      const r = await fetch(DB + "/orderdesk_days/" + encodeURIComponent(d) + ".json?t=" + Date.now());
+      if (r.ok) {
+        const j = await r.json();
+        if (j && Array.isArray(j.sheets)) {
+          results[d] = j;
+          db[d] = {
+            sheets: j.sheets,
+            history: j.history || [],
+            slotLabel: j.slotLabel || "2nd Orders",
+            specialNote: j.specialNote || "",
+            auditLogs: j.auditLogs || []
+          };
+        }
+      }
+    } catch (e) {}
+  }));
+  return results;
+}
+function parseQtyNum(q) {
+  if (!q) return 0;
+  const m = String(q).match(/([\d.]+)/);
+  return m ? parseFloat(m[1]) : 0;
+}
+function aggregateMonth(monthData) {
+  let total = 0, sweets = 0, fc = 0, other = 0, dry = 0;
+  const shopSweet = {}, shopFc = {}, shopOther = {}, shopDry = {};
+  Object.keys(monthData).forEach(d => {
+    const dayObj = monthData[d];
+    (dayObj.sheets || []).forEach(s => {
+      (s.sweets || []).forEach(o => {
+        sweets++; total++;
+        const shop = (o.shopName || "—").trim() || "—";
+        if (!shopSweet[shop]) shopSweet[shop] = { count: 0, qty: 0 };
+        shopSweet[shop].count++;
+        shopSweet[shop].qty += parseQtyNum(o.qty);
+      });
+      (s.fc || []).forEach(o => {
+        fc++; total++;
+        const shop = (o.shopName || "—").trim() || "—";
+        if (!shopFc[shop]) shopFc[shop] = { count: 0, qty: 0 };
+        shopFc[shop].count++;
+        shopFc[shop].qty += parseQtyNum(o.qty);
+      });
+      (s.other || []).forEach(o => {
+        other++; total++;
+        const shop = (o.shopName || "—").trim() || "—";
+        if (!shopOther[shop]) shopOther[shop] = { count: 0, qty: 0 };
+        shopOther[shop].count++;
+        shopOther[shop].qty += parseQtyNum(o.qty);
+      });
+      (s.dry || []).forEach(o => {
+        dry++; total++;
+        const shop = (o.shopName || "—").trim() || "—";
+        if (!shopDry[shop]) shopDry[shop] = { count: 0, qty: 0 };
+        shopDry[shop].count++;
+        shopDry[shop].qty += parseQtyNum(o.qty);
+      });
+    });
+  });
+  return { total, sweets, fc, other, dry, shopSweet, shopFc, shopOther, shopDry };
+}
+function shopListHtml(map, unitLabel) {
+  const keys = Object.keys(map).sort((a,b) => map[b].count - map[a].count);
+  if (!keys.length) return "<p style='color:#666;font-size:.8rem;'>No orders</p>";
+  return keys.map(shop => {
+    const o = map[shop];
+    const qtyStr = o.qty > 0 ? (" — " + (Math.round(o.qty * 10) / 10) + " " + unitLabel) : "";
+    return `<div style="padding:4px 0;border-bottom:1px dashed #ccc;font-size:.78rem;"><b>${esc(shop)}</b> · ${o.count} order${o.count>1?"s":""}${qtyStr}</div>`;
+  }).join("");
+}
+async function showMonthlySummary() {
+  const ym = monthKey(day);
+  setStatus("Loading monthly summary…");
+  const monthData = await fetchMonthDays(ym);
+  const agg = aggregateMonth(monthData);
+  const area = $("printArea");
+  const title = "MONTHLY SUMMARY — " + ym;
+  area.innerHTML = `
+    <div class="sheet" style="max-width:900px;padding:16px;background:#fff;color:#0f172a;">
+      <div style="text-align:center;border-bottom:2px solid #0B8457;padding-bottom:8px;margin-bottom:12px;">
+        <h2 style="margin:0;font-size:1.2rem;color:#0B8457;">HAFIZ SWEETS — ${title}</h2>
+        <p style="margin:4px 0 0;font-size:.8rem;color:#555;">Lal Khooh · Monthly Order Summary</p>
+      </div>
+      <div style="background:#ecfdf5;border:1.5px solid #0B8457;border-radius:8px;padding:12px;margin-bottom:14px;text-align:center;">
+        <div style="font-size:1.4rem;font-weight:900;">Total Orders: ${agg.total}</div>
+        <div style="display:flex;justify-content:center;gap:16px;flex-wrap:wrap;margin-top:8px;font-size:.9rem;">
+          <span><b>Sweet:</b> ${agg.sweets}</span>
+          <span><b>F.C.:</b> ${agg.fc}</span>
+          <span><b>Dry:</b> ${agg.dry}</span>
+          <span><b>Other:</b> ${agg.other}</span>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div style="border:1.5px solid #0f172a;border-radius:6px;padding:8px;">
+          <h4 style="margin:0 0 6px;background:#d1fae5;padding:4px;text-align:center;font-size:.85rem;">FRESH CREAM LIST</h4>
+          ${shopListHtml(agg.shopFc, "Pound")}
+        </div>
+        <div style="border:1.5px solid #0f172a;border-radius:6px;padding:8px;">
+          <h4 style="margin:0 0 6px;background:#d1fae5;padding:4px;text-align:center;font-size:.85rem;">SWEET LIST</h4>
+          ${shopListHtml(agg.shopSweet, "KG")}
+        </div>
+        <div style="border:1.5px solid #0f172a;border-radius:6px;padding:8px;">
+          <h4 style="margin:0 0 6px;background:#fef3c7;padding:4px;text-align:center;font-size:.85rem;">DRY LIST</h4>
+          ${shopListHtml(agg.shopDry, "KG")}
+        </div>
+        <div style="border:1.5px solid #0f172a;border-radius:6px;padding:8px;">
+          <h4 style="margin:0 0 6px;background:#dbeafe;padding:4px;text-align:center;font-size:.85rem;">OTHER LIST</h4>
+          ${shopListHtml(agg.shopOther, "")}
+        </div>
+      </div>
+      <div style="margin-top:14px;text-align:center;font-size:.7rem;color:#64748b;border-top:1px solid #cbd5e1;padding-top:8px;">
+        Developed by Muhammad Naeem · MrCrazy Digital · ${new Date().toLocaleString()}
+      </div>
+      <div style="margin-top:10px;display:flex;gap:8px;justify-content:center;" class="no-print-ms">
+        <button type="button" onclick="window.print()" style="width:auto;padding:10px 18px;background:#0B8457;color:#fff;border:0;border-radius:8px;font-weight:700;">🖨️ Print / PDF</button>
+        <button type="button" class="secondary" onclick="render();setStatus('Back')" style="width:auto;padding:10px 18px;">Back to Sheet</button>
+      </div>
+    </div>
+  `;
+  setStatus("Monthly summary · " + ym);
+  // auto show on last day of month when opening
+}
+// Auto-trigger monthly summary hint when on last day
+function maybeShowMonthlyOnLastDay() {
+  if (isLastDayOfMonth(day)) {
+    setTimeout(() => {
+      if (confirm("Aaj month ki last date hai. Monthly Summary sheet dekhna chahte hain?")) {
+        showMonthlySummary();
+      }
+    }, 800);
+  }
+}
+
+ensureDayLocal();
+(function(){
+  const sel = document.getElementById("printOrient");
+  if (sel) sel.value = localStorage.getItem("od_orient") || "landscape";
+})();
+fillShopSelect();
+
+// Sidebar auto show/hide on hover
+(function(){
+  const layout = document.getElementById('layoutRoot');
+  const side = document.getElementById('sidebarPanel');
+  if (!layout || !side) return;
+  let hideT = null;
+  function openSide(){ clearTimeout(hideT); layout.classList.add('sidebar-open'); }
+  function closeSide(){
+    hideT = setTimeout(() => layout.classList.remove('sidebar-open'), 280);
+  }
+  side.addEventListener('mouseenter', openSide);
+  side.addEventListener('mouseleave', closeSide);
+  // mobile: tap rail toggles
+  const rail = side.querySelector('.sidebar-rail');
+  if (rail) rail.addEventListener('click', () => layout.classList.toggle('sidebar-open'));
+  // start open on desktop for first use
+  if (window.innerWidth > 960) layout.classList.add('sidebar-open');
+})();
+
+showLoading(true);
+loadDayOnline().then(() => {
+  maybeShowMonthlyOnLastDay();
+  showLoading(false);
+}).catch(() => showLoading(false));
+
+document.addEventListener("DOMContentLoaded", function(){
+  ["nullShopSelect","nullAction","nullKind"].forEach(function(id){
+    var el = document.getElementById(id);
+    if (el) el.addEventListener("change", updateNullPreview);
+  });
+  fillShopSelect();
+});
+
+/* ===== Order format ===== */
+function fmtQty(q){
+  return String(q||"").replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).trim()
+    .replace(/(\d|½|¼)\s*(?=[A-Za-z])/,"$1 ")
+    .replace(/\b(pounds?|lbs?)\b/i,"Pound").replace(/\b(kgs?|kilo)\b/i,"Kg").replace(/\bbox(es)?\b/i,"Box");
+}
+function fmtTime(t){
+  const s = String(t||"").trim();
+  const m = s.match(/^(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?$/i);
+  if (!m || +m[1] < 1 || +m[1] > 12) return s;
+  return m[1].padStart(2,"0") + ":" + (m[2]||"00") + " " + m[3].toUpperCase() + "M";
+}
+function orderNames(o){
+  const l = (o.names||[]).map(n => n && (n.en || n.ur)).filter(Boolean);
+  if (l.length) return l.join(" / ");
+  const one = o.nameOnCakeEn || o.name1 || o.customerName || "";
+  return one === "—" ? "" : one;
+}
+function orderLines(o){
+  let d = String(o.detailUrdu||"").trim();
+  if (o.flavour && !d.toLowerCase().includes(String(o.flavour).toLowerCase())) d += (d?" ":"") + "Flavour: " + o.flavour;
+  const note = [o.note, o.rateNote].filter(Boolean).join(" · ");
+  return [fmtQty(o.qty)||"—", d||"—", "Name: "+(orderNames(o)||"—"), "Delivery: "+(fmtTime(o.delivery)||"—"), "Note: "+(note||"—")];
+}
+
+/* ===== 1-minute verification ===== */
+const VKEY = "od_verify_jobs";
+let vJobs = [], vBusy = false, vHold = 0;
+try { vJobs = JSON.parse(localStorage.getItem(VKEY)||"[]"); } catch(e){}
+function vStore(){ try { localStorage.setItem(VKEY, JSON.stringify(vJobs)); } catch(e){} }
+function vShow(html, cls){ const b = $("vbar"); b.innerHTML = html; b.className = "vbar show " + (cls||""); }
+function queueVerify(ids, raw){
+  if (!ids.length) return;
+  vJobs.push({ ids, raw, due: Date.now() + 60000 }); vStore(); vHold = 0; vTick();
+}
+function findById(id){
+  for (const k of Object.keys(db)) {
+    for (const s of ((db[k] && db[k].sheets) || [])) {
+      for (const side of ["sweets","fc","other","dry"]) {
+        const o = (s[side]||[]).find(x => x.id === id);
+        if (o) return { o, dayKey:k };
+      }
+    }
+  }
+  return null;
+}
+async function runVerify(job){
+  const found = job.ids.map(findById).filter(Boolean);
+  if (!found.length) return "Order was removed";
+  const orders = found.map(({o}) => ({ id:o.id, qty:o.qty, detailUrdu:o.detailUrdu, names:o.names, flavour:o.flavour, delivery:o.delivery, note:o.note }));
+  const sys = `You check saved bakery orders against the customer's original text. Verify quantity, flavour, colour, cake/plate text, delivery time and special notes: nothing missing, altered or invented. detailUrdu and note must be in Urdu script (translate any English or Roman Urdu and include a correction for it); qty, names and delivery stay in English; delivery HH:MM AM/PM. Return ONLY JSON {"missingOrders":false,"corrections":[{"id":"","qty":"","detailUrdu":"","names":[{"en":""}],"flavour":"","delivery":"","note":""}]}. Include a correction, with all its fields, for any order with a mismatch OR whose detailUrdu is short, messy, badly ordered or unclear. Rewrite such detailUrdu as complete, clear Urdu script, one instruction per line (design, picture, colour, flavour, layers, preparation), using every detail from the original and inventing nothing. Set missingOrders true if the text holds an order that is not in the list.`;
+  const ai = await Promise.race([
+    callAiWithFallback(sys, "ORIGINAL:\n" + job.raw + "\n\nSAVED:\n" + JSON.stringify(orders)),
+    new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 45000))
+  ]);
+  const res = JSON.parse(ai.text.match(/\{[\s\S]*\}/)[0]);
+  if (!Array.isArray(res.corrections)) throw new Error("bad reply");
+  let fixed = 0; const days = new Set();
+  for (const c of res.corrections) {
+    const hit = job.ids.includes(c.id) && findById(c.id);
+    if (!hit || hit.o.updatedAt) continue; /* never overwrite a manual edit */
+    const o = hit.o;
+    ["qty","detailUrdu","flavour","delivery","note"].forEach(k => { if (typeof c[k] === "string" && c[k].trim()) o[k] = c[k].trim(); });
+    if (Array.isArray(c.names) && c.names.length && c.names[0].en) {
+      o.names = c.names; o.nameOnCakeEn = o.customerName = o.name1 = c.names[0].en;
+      o.name2 = (c.names[1]||{}).en || ""; o.name3 = (c.names[2]||{}).en || "";
+    }
+    o.qty = fmtQty(o.qty); o.delivery = fmtTime(o.delivery);
+    db[hit.dayKey].updatedAt = Date.now(); days.add(hit.dayKey); fixed++;
+  }
+  if (fixed) { saveDbLocal(); days.forEach(saveDayOnlineFor); render(); }
+  if (job.ids.some(id => { const h = findById(id); return h && !h.o.updatedAt && /[A-Za-z]/.test(h.o.detailUrdu||"") && !/[\u0600-\u06FF]/.test(h.o.detailUrdu); })) throw new Error("Details are not in Urdu yet");
+  if (res.missingOrders) throw new Error("An item in the text may be missing. Please check it");
+  return fixed ? "Done ✓ Corrected " + fixed + " order" + (fixed>1?"s":"") : "Done ✓";
+}
+function vTick(){
+  if (vBusy || Date.now() < vHold) return;
+  const job = vJobs[0];
+  if (!job) { $("vbar").className = "vbar"; return; }
+  const left = Math.ceil((job.due - Date.now())/1000);
+  const more = vJobs.length > 1 ? ` (+${vJobs.length-1} waiting)` : "";
+  if (left > 0) return vShow(`Order saved. Verifying in 00:${String(Math.min(left,59)).padStart(2,"0")}…${more}`);
+  vBusy = true;
+  vShow(`<span class="spin"></span> Checking Order...${more}`);
+  runVerify(job).then(msg => {
+    vJobs.shift(); vStore(); vShow(esc(msg), "ok"); vHold = Date.now() + 4000;
+  }).catch(e => {
+    vShow(`Not verified: ${esc(e.message||e)} <button type="button" onclick="vAct(true)">Retry</button><button type="button" onclick="vAct(false)">Dismiss</button>`, "warn");
+    vHold = Infinity;
+  }).finally(() => { vBusy = false; });
+}
+function vAct(retry){
+  if (retry) vJobs[0].due = Date.now(); else vJobs.shift();
+  vStore(); vHold = 0; vTick();
+}
+setInterval(vTick, 500);
+$("specialNote").addEventListener("input", () => { $("specialNote").dataset.dirty = day; });
+</script>
+</body>
+</html>
