@@ -562,6 +562,14 @@
   .side-pick{margin:4px 0}
   .obox{border-top:1px dashed #94a3b8;padding-top:4px;margin-top:4px}
   .obh{display:flex;gap:6px;align-items:center}.obh button{width:auto;margin:0}
+  /* shop name: blue light highlight */
+  .ticket .t-shop{background:#bfe3ff;border:1.5px solid #2f9bff;border-radius:6px;padding:1px 8px;box-shadow:0 0 7px #8ccbff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .side-close{margin:0 0 8px;flex-shrink:0}
+  @media(max-width:960px){
+    .layout:not(.sidebar-open) .sidebar .sidebar-inner{display:none}
+    .layout:not(.sidebar-open) .sidebar-rail{writing-mode:horizontal-tb;padding:6px 0;font-size:.9rem}
+  }
+  @media print{ #printRoot .ticket .t-shop{box-shadow:none} }
 </style>
 </head>
 <body>
@@ -1582,7 +1590,7 @@ async function saveSpecialNote(){
     setStatus("Converting note to Urdu…");
     try {
       const ai = await callAiWithFallback(
-        "Translate the user note to clear Urdu script only. No English. Keep meaning. Output only Urdu text.",
+        "Write the user note in clear Urdu script. Keep meaning. English words must be written in Urdu script by sound, never translated: Almond = المنڈ (not بادام), Chocolate = چاکلیٹ. Output only Urdu text.",
         note
       );
       if (ai && ai.text) note = ai.text.trim();
@@ -2150,7 +2158,7 @@ const SYSTEM = `You format bakery orders for Hafiz Sweets (Pakistan). Input may 
 Return ONLY JSON: {"orders":[{"side":"fc|sweets|dry|other","qty":"3 Pound","detailUrdu":"","names":[{"en":""}],"flavour":"","delivery":"10:00 AM","note":"","rateNote":"","needsButterConfirm":false,"pictureCharges":false}]}
 Rules:
 - qty: exact number first, then unit in English (Pound, Kg, gm, Box, Piece).
-- detailUrdu: ALWAYS Urdu script, whether the customer wrote English, Roman Urdu or Urdu. Write sentences in Urdu script. Words the customer wrote as English terms (Almond, Mango, Chocolate, Pista, Cream, Purple etc.) stay in English letters exactly as written; NEVER translate them (Almond is not بادام). Clear complete lines: design, reference picture, colour, flavour, layers, preparation. Do not repeat qty, name, time or note here. Example: "تصویر کے مطابق بنانا ہے، ڈیزائن خوبصورت ہو۔ رنگ جامنی رکھنا ہے۔"
+- detailUrdu: ALWAYS Urdu script, whether the customer wrote English, Roman Urdu or Urdu. Write sentences in Urdu script. English words (Almond, Mango, Chocolate, Cream, Purple etc.) must be written in Urdu script by SOUND, never translated: Almond = المنڈ (not بادام), Mango = مینگو, Chocolate = چاکلیٹ, Cream = کریم, Purple = پرپل. Clear complete lines: design, reference picture, colour, flavour, layers, preparation. Do not repeat qty, name, time or note here. Example: "تصویر کے مطابق بنانا ہے، ڈیزائن خوبصورت ہو۔ رنگ جامنی رکھنا ہے۔"
 - qty, names and delivery stay in English letters and digits.
 - names: exact English text to write on the cake or plate, spelled as given (e.g. "H.B.D Naeem").
 - delivery: HH:MM AM/PM (subah 10 bajy = 10:00 AM, shaam 5 = 05:00 PM). Empty if not given.
@@ -2867,30 +2875,80 @@ function maybeShowMonthlyOnLastDay() {
   }
 }
 
+
+/* ===== Print ===== */
+function printSheets(sheets, mode){
+  const [orient, cnt] = String($("printOrient").value || "landscape-8").split("-");
+  const per = Number(cnt) || 8, land = orient !== "portrait";
+  const cols = per === 9 ? 3 : (land ? 4 : 2);
+  const items = [];
+  sheets.forEach(s => {
+    const f = filterSheet(s, mode);
+    ["sweets","fc","other","dry"].forEach(side => (f[side]||[]).forEach((o,i) => items.push(ticketHtml(o,i,side))));
+  });
+  if (!items.length) return popup("Print", "Print karne ke liye koi order nahi hai.");
+  let root = $("printRoot");
+  if (!root) { root = document.createElement("div"); root.id = "printRoot"; document.body.appendChild(root); }
+  let page = $("printPageStyle");
+  if (!page) { page = document.createElement("style"); page.id = "printPageStyle"; document.head.appendChild(page); }
+  page.textContent = "@page{size:A4 " + (land ? "landscape" : "portrait") + ";margin:5mm}";
+  const W = land ? 1080 : 750, H = land ? 740 : 1070;
+  const note = mode === "all" ? getSpecialNote().trim() : "";
+  const pages = Math.ceil(items.length / per);
+  let html = "";
+  for (let p = 0; p < pages; p++) {
+    html += `<div class="ppage" style="width:${W}px"><div class="pfit">
+      <div class="phead">Hafiz Sweets Special Order Sheet · ${esc(day)} ${esc(dayName(day)||"")} · Page ${p+1}/${pages}</div>
+      <div class="pgrid" style="grid-template-columns:repeat(${cols},1fr)">${items.slice(p*per, (p+1)*per).join("")}</div>
+      ${note && p === pages-1 ? `<div dir="auto" style="margin-top:6px;border:1.5px solid #000;padding:4px 8px;font-weight:700;font-size:12px">Special Note: ${esc(note)}</div>` : ""}
+    </div></div>`;
+  }
+  root.innerHTML = html;
+  root.querySelectorAll(".pfit").forEach(el => { if (el.scrollHeight > H) el.style.zoom = H / el.scrollHeight; });
+  document.body.classList.add("printing");
+  setTimeout(() => window.print(), 150);
+}
+/* leave print mode on the next tap, so phones have time to build the preview */
+document.addEventListener("pointerdown", () => document.body.classList.remove("printing"), true);
+window.addEventListener("afterprint", () => setTimeout(() => document.body.classList.remove("printing"), 1000));
+function printMode(mode){ printSheets(activeSheets(), mode || "all"); }
+function printCurrent(){ printSheets([curSheet()], "all"); }
+function printSelectedDepts(){
+  const sel = [...document.querySelectorAll(".pmSide:checked")].map(c => c.value);
+  if (sel.length < 2) return popup("Print", "Kam az kam 2 departments select karein.");
+  printSheets(activeSheets(), sel.join("+"));
+}
+function exportPdf(){
+  popup("Download PDF", "Print screen khulegi. Wahan printer mein 'Save as PDF' select karein.").then(() => printMode("all"));
+}
+function exportDay(){
+  ensureDayLocal();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(db[day], null, 2)], {type:"application/json"}));
+  a.download = "orders-" + day + ".json";
+  document.body.appendChild(a); a.click(); a.remove();
+}
+$("printOrient").addEventListener("change", e => localStorage.setItem("od_orient", e.target.value));
+
 ensureDayLocal();
 (function(){
   const sel = document.getElementById("printOrient");
-  if (sel) sel.value = localStorage.getItem("od_orient") || "landscape";
+  if (sel) sel.value = localStorage.getItem("od_orient") || "landscape-8";
+  if (sel && !sel.value) sel.value = "landscape-8";
 })();
 fillShopSelect();
 
-// Sidebar auto show/hide on hover
+// Sidebar: tap/click to open and close
 (function(){
-  const layout = document.getElementById('layoutRoot');
-  const side = document.getElementById('sidebarPanel');
+  const layout = $('layoutRoot'), side = $('sidebarPanel');
   if (!layout || !side) return;
-  let hideT = null;
-  function openSide(){ clearTimeout(hideT); layout.classList.add('sidebar-open'); }
-  function closeSide(){
-    hideT = setTimeout(() => layout.classList.remove('sidebar-open'), 280);
-  }
-  side.addEventListener('mouseenter', openSide);
-  side.addEventListener('mouseleave', closeSide);
-  // mobile: tap rail toggles
   const rail = side.querySelector('.sidebar-rail');
-  if (rail) rail.addEventListener('click', () => layout.classList.toggle('sidebar-open'));
-  // start open on desktop for first use
-  if (window.innerWidth > 960) layout.classList.add('sidebar-open');
+  const x = document.createElement('button');
+  x.type = 'button'; x.className = 'secondary side-close'; x.textContent = '✕ Panel band karein';
+  side.querySelector('.sidebar-inner').prepend(x);
+  x.onclick = () => layout.classList.remove('sidebar-open');
+  rail.onclick = () => layout.classList.add('sidebar-open');
+  layout.classList.add('sidebar-open');
 })();
 
 showLoading(true);
@@ -2957,7 +3015,7 @@ async function runVerify(job){
   const found = job.ids.map(findById).filter(Boolean);
   if (!found.length) return "Order was removed";
   const orders = found.map(({o}) => ({ id:o.id, qty:o.qty, detailUrdu:o.detailUrdu, names:o.names, flavour:o.flavour, delivery:o.delivery, note:o.note }));
-  const sys = `You check saved bakery orders against the customer's original text. Verify quantity, flavour, colour, cake/plate text, delivery time and special notes: nothing missing, altered or invented. detailUrdu and note must be in Urdu script, except that Words the customer wrote as English terms (Almond, Mango, Chocolate, Pista, Cream, Purple etc.) stay in English letters exactly as written; NEVER translate them (Almond is not بادام). (translate any English or Roman Urdu and include a correction for it); qty, names and delivery stay in English; delivery HH:MM AM/PM. Return ONLY JSON {"missingOrders":false,"corrections":[{"id":"","qty":"","detailUrdu":"","names":[{"en":""}],"flavour":"","delivery":"","note":""}]}. Include a correction, with all its fields, for any order with a mismatch OR whose detailUrdu is short, messy, badly ordered or unclear. Rewrite such detailUrdu as complete, clear Urdu script, one instruction per line (design, picture, colour, flavour, layers, preparation), using every detail from the original and inventing nothing. Set missingOrders true if the text holds an order that is not in the list.`;
+  const sys = `You check saved bakery orders against the customer's original text. Verify quantity, flavour, colour, cake/plate text, delivery time and special notes: nothing missing, altered or invented. detailUrdu and note must be in Urdu script, and English words must be written in Urdu script by sound, never translated (Almond = المنڈ, not بادام). (translate any English or Roman Urdu and include a correction for it); qty, names and delivery stay in English; delivery HH:MM AM/PM. Return ONLY JSON {"missingOrders":false,"corrections":[{"id":"","qty":"","detailUrdu":"","names":[{"en":""}],"flavour":"","delivery":"","note":""}]}. Include a correction, with all its fields, for any order with a mismatch OR whose detailUrdu is short, messy, badly ordered or unclear. Rewrite such detailUrdu as complete, clear Urdu script, one instruction per line (design, picture, colour, flavour, layers, preparation), using every detail from the original and inventing nothing. Set missingOrders true if the text holds an order that is not in the list.`;
   const ai = await Promise.race([
     callAiWithFallback(sys, "ORIGINAL:\n" + job.raw + "\n\nSAVED:\n" + JSON.stringify(orders)),
     new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 45000))
