@@ -559,6 +559,9 @@
     #printRoot .ppage{break-after:page;page-break-after:always;break-inside:avoid}
     #printRoot .ppage:last-child{break-after:auto;page-break-after:auto}
   }
+  .side-pick{margin:4px 0}
+  .obox{border-top:1px dashed #94a3b8;padding-top:4px;margin-top:4px}
+  .obh{display:flex;gap:6px;align-items:center}.obh button{width:auto;margin:0}
 </style>
 </head>
 <body>
@@ -638,6 +641,9 @@
 
       <label>✍️ ORDER TEXT</label>
       <textarea id="raw" placeholder="Order details paste/type karein (shop name select se aayega)"></textarea>
+      <select id="rawSide" class="side-pick" aria-label="Order type"></select>
+      <div id="moreOrders"></div>
+      <button type="button" class="secondary" onclick="addOrderBox()">＋ Aur order add karein</button>
       <label>⚡ Quick Qty</label>
       <div id="qtyQuickBar" style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:4px">
         <button type="button" class="secondary sm" onclick="insertQty('1 Pound')">1 Pound</button>
@@ -1374,6 +1380,13 @@ async function callGrok(system, user){
   if (!String(text).trim()) throw new Error("Grok empty response");
   return String(text).trim();
 }
+function parseAiJson(text){
+  const m = String(text||"").match(/\{[\s\S]*\}/);
+  if (!m) throw new Error("AI ka jawab samajh nahi aya, dobara try karein");
+  try { return JSON.parse(m[0]); } catch(e) {}
+  try { return JSON.parse(m[0].replace(/,\s*([\]}])/g,"$1").replace(/([}\]])(\s*\n\s*)([{\["])/g,"$1,$2$3")); }
+  catch(e) { throw new Error("AI ka jawab kharab tha, dobara try karein"); }
+}
 async function callAiWithFallback(system, user){
   const errors = [];
   const j = await fetchCfg();
@@ -1381,7 +1394,7 @@ async function callAiWithFallback(system, user){
   const models = [];
   const pref = (j.model || cachedModel || DEFAULT_MODEL || "").trim();
   if (pref) models.push(pref);
-  ["llama-3.1-8b-instant","gemma2-9b-it","llama-3.3-70b-versatile","llama3-8b-8192"].forEach(m => {
+  ["llama-3.3-70b-versatile","openai/gpt-oss-120b","llama-3.1-8b-instant"].forEach(m => {
     if (models.indexOf(m) < 0) models.push(m);
   });
 
@@ -1396,7 +1409,8 @@ async function callAiWithFallback(system, user){
         body: JSON.stringify({
           model: model,
           temperature: 0.1,
-          max_tokens: 1600,
+          max_tokens: 4000,
+          ...(/JSON/.test(system) ? { response_format:{ type:"json_object" } } : {}),
           messages: [
             { role:"system", content: system },
             { role:"user", content: user }
@@ -1407,6 +1421,7 @@ async function callAiWithFallback(system, user){
       if (!res.ok) throw new Error((data.error && data.error.message) || ("HTTP "+res.status));
       const text = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || "";
       if (!String(text).trim()) throw new Error("empty response");
+      if (/JSON/.test(system)) parseAiJson(text); /* bad reply: try the next model */
       cachedModel = model;
       return { text: String(text).trim(), via: "Groq/"+model };
     } catch (e) {
@@ -1502,12 +1517,12 @@ function ticketHtml(o, i, side){
       <span class="t-shop">${esc(shop)}</span>
       <span class="t-qty">${qtyHtml(fmtQty(o.qty))}</span>
     </div>
-    <div class="hl hl-name">${namesBlock(o)}</div>
+    ${orderNames(o) ? `<div class="hl hl-name">${namesBlock(o)}</div>` : ""}
     ${o.delivery ? `<div class="hl hl-time">Delivery: ${esc(fmtTime(o.delivery))}</div>` : ""}
     ${o.flavour ? `<div class="hl hl-flav">Flav: ${esc(o.flavour)}</div>` : ""}
     ${o.rateNote ? `<div class="t-line"><b>Rate.</b> ${esc(o.rateNote)}</div>` : ""}
     ${deliverLine}
-    <div class="detail">${o.qty ? `<div>${qtyHtml(fmtQty(o.qty))}</div>` : ""}<div dir="auto">${esc(o.detailUrdu||"")}</div>${o.note ? `<div dir="auto"><b>نوٹ:</b> ${esc(o.note)}</div>` : ""}</div>
+    <div class="detail">${o.qty ? `<div>${qtyHtml(fmtQty(o.qty))}</div>` : ""}<div dir="${/[\u0600-\u06FF]/.test(o.detailUrdu||"")?"rtl":"ltr"}">${esc(o.detailUrdu||"")}</div>${o.note && !String(o.detailUrdu||"").includes(o.note) ? `<div dir="auto"><b>نوٹ:</b> ${esc(o.note)}</div>` : ""}</div>
     <div style="margin-top:4px;text-align:right;" onclick="event.stopPropagation()">
       <button type="button" class="sm" style="width:auto;padding:3px 8px;font-size:10px;background:#25D366;border-radius:8px;"
         onclick="shareOrderWhatsApp('${side}',${i},event)" title="WhatsApp">📲</button>
@@ -2107,6 +2122,7 @@ function normalize(o, type){
     pictureCharges: !!o.pictureCharges,
     movedAt: o.movedAt || null,
     movedFrom: o.movedFrom || "",
+    merged: !!o.merged,
     note: o.note || "",
     id: o.id || ""
   };
@@ -2134,7 +2150,7 @@ const SYSTEM = `You format bakery orders for Hafiz Sweets (Pakistan). Input may 
 Return ONLY JSON: {"orders":[{"side":"fc|sweets|dry|other","qty":"3 Pound","detailUrdu":"","names":[{"en":""}],"flavour":"","delivery":"10:00 AM","note":"","rateNote":"","needsButterConfirm":false,"pictureCharges":false}]}
 Rules:
 - qty: exact number first, then unit in English (Pound, Kg, gm, Box, Piece).
-- detailUrdu: ALWAYS Urdu script, whether the customer wrote English, Roman Urdu or Urdu. Never Latin letters. Clear complete lines: design, reference picture, colour, flavour, layers, preparation. Do not repeat qty, name, time or note here. Example: "تصویر کے مطابق بنانا ہے، ڈیزائن خوبصورت ہو۔ رنگ جامنی رکھنا ہے۔"
+- detailUrdu: ALWAYS Urdu script, whether the customer wrote English, Roman Urdu or Urdu. Write sentences in Urdu script. Words the customer wrote as English terms (Almond, Mango, Chocolate, Pista, Cream, Purple etc.) stay in English letters exactly as written; NEVER translate them (Almond is not بادام). Clear complete lines: design, reference picture, colour, flavour, layers, preparation. Do not repeat qty, name, time or note here. Example: "تصویر کے مطابق بنانا ہے، ڈیزائن خوبصورت ہو۔ رنگ جامنی رکھنا ہے۔"
 - qty, names and delivery stay in English letters and digits.
 - names: exact English text to write on the cake or plate, spelled as given (e.g. "H.B.D Naeem").
 - delivery: HH:MM AM/PM (subah 10 bajy = 10:00 AM, shaam 5 = 05:00 PM). Empty if not given.
@@ -2176,32 +2192,36 @@ function extractNamesFromDetail(o){
   }
   return o;
 }
+const SIDE_OPTS = '<option value="">Type: Auto</option><option value="fc">Fresh Cream Cake</option><option value="sweets">Sweets</option><option value="dry">Dry</option><option value="other">Other</option>';
+let lastBox = null;
+function addOrderBox(){
+  const d = document.createElement("div"); d.className = "obox";
+  d.innerHTML = `<div class="obh"><select class="side-pick">${SIDE_OPTS}</select><button type="button" class="secondary sm" onclick="this.closest('.obox').remove()">✕</button></div><textarea placeholder="Agla order likhein (same shop)"></textarea>`;
+  $("moreOrders").appendChild(d); d.querySelector("textarea").focus();
+}
 async function aiAdd(){
   if (window._aiBusy) return;
   if (viewingHistory()) return popup("Read-only", "Switch to Current Slot to add orders.");
   const shopFixed = requireShop();
   if (!shopFixed) return;
-  const raw = $("raw").value.trim();
-  if (!raw) return popup("Empty", "Please paste or type an order first.");
+  const boxes = [{ area:$("raw"), pick:$("rawSide") }, ...[...document.querySelectorAll(".obox")].map(el => ({ el, area:el.querySelector("textarea"), pick:el.querySelector("select") }))]
+    .filter(x => x.area.value.trim());
+  if (!boxes.length) return popup("Empty", "Please paste or type an order first.");
   window._aiBusy = true;
-  const added = [];
-  setStatus("Loading AI…");
+  const startDay = day, errors = [];
+  let count = 0;
   showLoading(true);
-  try {
-    cachedCfg = null; // refresh keys
-    const ai = await callAiWithFallback(SYSTEM, raw);
-    window._lastAiVia = ai.via;
-    let text = String(ai.text||"").trim()
-      .replace(/^```json/i,"").replace(/^```/,"").replace(/```$/,"").trim();
-    let parsed;
-    try { parsed = JSON.parse(text); }
-    catch(pe) {
-      const m = text.match(/\{[\s\S]*\}/);
-      if (!m) throw new Error("AI JSON parse fail ("+ai.via+")");
-      parsed = JSON.parse(m[0]);
-    }
-    const list = Array.isArray(parsed.orders) ? parsed.orders : [];
-    if (!list.length) throw new Error("No order found in the text. Your text is kept.");
+  cachedCfg = null; // refresh keys
+  for (let n = 0; n < boxes.length; n++) {
+    const box = boxes[n], raw = box.area.value.trim(), added = [];
+    setStatus(`AI: order ${n+1}/${boxes.length}…`);
+    try {
+      const ai = await callAiWithFallback(SYSTEM, raw);
+      window._lastAiVia = ai.via;
+      const list = (parseAiJson(ai.text).orders || []).filter(Boolean);
+      if (!list.length) throw new Error("No order found in the text");
+      if (day !== startDay || viewingHistory()) throw new Error("Date change ho gayi, dobara Add karein");
+      if (box.pick.value) list.forEach(o => o.side = box.pick.value);
     async function handleOne(o){
       let side = (o.side||"").toLowerCase();
       if (side !== "fc" && side !== "sweets" && side !== "other" && side !== "dry") {
@@ -2245,152 +2265,23 @@ async function aiAdd(){
       placeOrder(item, side);
       added.push(item.id);
     }
-    for (const o of list) { await handleOne(o); }
-    $("raw").value = "";
-    render();
-    queueVerify(added, raw);
-    setStatus("Added via " + (window._lastAiVia || "AI"));
-  } catch(e) {
-    cachedKey = "";
-    setStatus("Error"); popup("AI error", String(e.message||e));
-  } finally {
-    window._aiBusy = false;
-    showLoading(false);
+      for (const o of list) { await handleOne(o); }
+      if (box.el) box.el.remove(); else { box.area.value = ""; box.pick.value = ""; }
+      count += added.length;
+    } catch(e) {
+      cachedKey = "";
+      errors.push(`Order ${n+1}: ${e.message||e}`);
+    } finally {
+      if (added.length) { const ids = added.length > 1 ? mergeOrders(day, added) : added; if (added.length > 1) saveDb(); render(); queueVerify(ids, raw); }
+    }
   }
+  window._aiBusy = false;
+  showLoading(false);
+  setStatus(`${count} order add hue` + (errors.length ? `, ${errors.length} reh gaye` : ""));
+  if (errors.length) popup("Kuch order add nahi hue", errors.join("\n") + "\nUnka text box mein mehfooz hai.");
 }
-
-function printCurrent(){
-  if (isFutureDay(day)) {
-    popup("Print blocked", "Future pending orders cannot be printed.");
-    return;
-  }
-  applyPrintOrientation();
-  window.print();
-}
-
-/** mode: all | fc | other | sweets — alag print ya ikhatta */
-function printSelectedDepts(){
-  const boxes = Array.from(document.querySelectorAll(".pmSide:checked")).map(x => x.value);
-  if (boxes.length < 2) {
-    popup("Select departments", "Kam az kam 2 departments select karein (e.g. Sweet + F.C.).");
-    return;
-  }
-  printMode(boxes.join("+"));
-}
-function printMode(mode){
-  ensureDayLocal();
-  if (isFutureDay(day)) {
-    popup("Print blocked", "This date is in the future. Pending orders cannot be printed until that day.");
-    return;
-  }
-  const area = $("printArea");
-  const all = activeSheets() || [];
-  const filtered = [];
-  all.forEach(s => {
-    const f = filterSheet(s, mode);
-    if (sheetTotal(f) > 0) filtered.push(f);
-  });
-  if (!filtered.length) {
-    setStatus("No orders for filter: " + mode); popup("Nothing to print", "No orders match this filter.");
-    return;
-  }
-  function flatten(sheets){
-    const out = { sweets:[], fc:[], other:[], dry:[] };
-    sheets.forEach(s => {
-      const f = filterSheet(s, mode);
-      out.sweets.push(...(f.sweets||[]));
-      out.fc.push(...(f.fc||[]));
-      out.other.push(...(f.other||[]));
-      out.dry.push(...(f.dry||[]));
-    });
-    return out;
-  }
-  const flat = flatten(filtered);
-  const orderList = [];
-  ["sweets","fc","other","dry"].forEach(side => flat[side].forEach((o,i) => orderList.push(ticketHtml(o, i, side))));
-  buildPrintPages(orderList, flat, mode);
-  const fonts = document.fonts ? document.fonts.ready : Promise.resolve();
-  fonts.then(() => setTimeout(() => window.print(), 150));
-}
-/* Whole tickets only: one that does not fit moves to the next page. */
-function buildPrintPages(tickets, flat, mode){
-  const sel = $("printOrient");
-  const [orient, per] = (sel.value || "portrait-8").split("-");
-  localStorage.setItem("od_print", sel.value);
-  const cols = per === "9" ? 3 : (orient === "portrait" ? 2 : 4);
-  const rows = Math.ceil(per / cols);
-  const mm = 96/25.4, W = orient === "portrait" ? 196 : 283, H = orient === "portrait" ? 281 : 194;
-  let st = $("printOrientStyle");
-  if (!st) { st = document.createElement("style"); st.id = "printOrientStyle"; document.head.appendChild(st); }
-  st.textContent = `@page { size: A4 ${orient}; margin: 5mm; }`;
-  let root = $("printRoot");
-  if (!root) { root = document.createElement("div"); root.id = "printRoot"; document.body.appendChild(root); }
-  root.innerHTML = "";
-  document.body.classList.add("printing");
-  let page, grid;
-  const newPage = () => {
-    page = document.createElement("div"); page.className = "ppage"; page.style.width = W+"mm";
-    page.innerHTML = `<div class="phead">Order Sheet · ${esc(day)} <span></span></div><div class="pgrid" style="grid-template-columns:repeat(${cols},1fr)"></div>`;
-    root.appendChild(page); grid = page.querySelector(".pgrid");
-  };
-  const tooTall = () => page.offsetHeight > H*mm;
-  newPage();
-  const cell = Math.floor((H - 14)*mm/rows - 6);
-  tickets.forEach(html => {
-    const d = document.createElement("div"); d.innerHTML = html;
-    const t = d.firstElementChild; t.removeAttribute("onclick"); t.style.minHeight = cell+"px";
-    if (grid.children.length >= +per) newPage();
-    grid.appendChild(t);
-    if (tooTall() && grid.children.length > 1) { t.remove(); newPage(); grid.appendChild(t); }
-    if (tooTall()) { t.style.minHeight = "0"; t.style.zoom = Math.max(.4, (H*mm - 60) / t.offsetHeight); }
-  });
-  const note = mode === "all" ? getSpecialNote().trim() : "";
-  const foot = document.createElement("div");
-  foot.innerHTML = summaryHtml(flat) + (note ? `<p dir="auto"><b>Special Note:</b> ${esc(note)}</p>` : "");
-  page.appendChild(foot);
-  if (tooTall()) { foot.remove(); newPage(); page.appendChild(foot); }
-  const all = root.querySelectorAll(".ppage");
-  all.forEach((p,i) => p.querySelector(".phead span").textContent = `· Page ${i+1}/${all.length}`);
-}
-window.addEventListener("pointerdown", () => document.body.classList.remove("printing"));
-try { const v = localStorage.getItem("od_print"); if (v) $("printOrient").value = v; } catch(e){}
-function exportPdf(){
-  if (isFutureDay(day)) {
-    popup("PDF blocked", "Future pending orders cannot be exported as PDF.");
-    return;
-  }
-  printMode("all");
-}
-
-function printDay(){ printMode("all"); }
-function exportDay(){
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(db[day],null,2)],{type:"application/json"}));
-  a.download = "orders-"+day+".json"; a.click();
-}
-
-
-
-const SHOP_PATH = "/orderdesk_shops";
-const NULL_PATH = "/orderdesk_null_notify";
-
-function msgTemplate(type, shopName){
-  const s = shopName || "Shop";
-  if (type === "null_bakery") {
-    return "Assalam-o-Alaikum, Dear " + s + ", aap ki bakery ki demand null kar di gayi hai. Mazeed maloomat ke liye WhatsApp ya call karein: 03257436319\n\nShop: " + s;
-  }
-  if (type === "null_sweet") {
-    return "Assalam-o-Alaikum, Dear " + s + ", aap ki sweet ki demand null kar di gayi hai. Mazeed maloomat ke liye WhatsApp ya call karein: 03257436319\n\nShop: " + s;
-  }
-  if (type === "ok_bakery") {
-    return "Assalamu Alaikum! Dear " + s + ", aap ki bakery ki demand kamyabi ke sath add ho chuki hai. 📦✅\n\nShop: " + s;
-  }
-  if (type === "ok_sweet") {
-    return "Assalamu Alaikum! Dear " + s + ", aap ki sweet ki demand kamyabi ke sath add ho chuki hai. 🍬✅\n\nShop: " + s;
-  }
-  return "";
-}
-
+$("rawSide").innerHTML = SIDE_OPTS;
+document.addEventListener("focusin", e => { if (e.target.matches("#raw, .obox textarea")) lastBox = e.target; });
 async function loadJobStatus(){
   const box = $("jobStatusBox");
   if (!box) return;
@@ -2472,7 +2363,7 @@ function showLoading(on){
   if (el) el.classList.toggle('show', !!on);
 }
 function insertQty(q){
-  const ta = document.getElementById('raw');
+  const ta = (lastBox && lastBox.isConnected) ? lastBox : document.getElementById('raw');
   if (!ta) return;
   const v = ta.value.trim();
   ta.value = v ? (v + '\n' + q) : q;
@@ -3066,17 +2957,18 @@ async function runVerify(job){
   const found = job.ids.map(findById).filter(Boolean);
   if (!found.length) return "Order was removed";
   const orders = found.map(({o}) => ({ id:o.id, qty:o.qty, detailUrdu:o.detailUrdu, names:o.names, flavour:o.flavour, delivery:o.delivery, note:o.note }));
-  const sys = `You check saved bakery orders against the customer's original text. Verify quantity, flavour, colour, cake/plate text, delivery time and special notes: nothing missing, altered or invented. detailUrdu and note must be in Urdu script (translate any English or Roman Urdu and include a correction for it); qty, names and delivery stay in English; delivery HH:MM AM/PM. Return ONLY JSON {"missingOrders":false,"corrections":[{"id":"","qty":"","detailUrdu":"","names":[{"en":""}],"flavour":"","delivery":"","note":""}]}. Include a correction, with all its fields, for any order with a mismatch OR whose detailUrdu is short, messy, badly ordered or unclear. Rewrite such detailUrdu as complete, clear Urdu script, one instruction per line (design, picture, colour, flavour, layers, preparation), using every detail from the original and inventing nothing. Set missingOrders true if the text holds an order that is not in the list.`;
+  const sys = `You check saved bakery orders against the customer's original text. Verify quantity, flavour, colour, cake/plate text, delivery time and special notes: nothing missing, altered or invented. detailUrdu and note must be in Urdu script, except that Words the customer wrote as English terms (Almond, Mango, Chocolate, Pista, Cream, Purple etc.) stay in English letters exactly as written; NEVER translate them (Almond is not بادام). (translate any English or Roman Urdu and include a correction for it); qty, names and delivery stay in English; delivery HH:MM AM/PM. Return ONLY JSON {"missingOrders":false,"corrections":[{"id":"","qty":"","detailUrdu":"","names":[{"en":""}],"flavour":"","delivery":"","note":""}]}. Include a correction, with all its fields, for any order with a mismatch OR whose detailUrdu is short, messy, badly ordered or unclear. Rewrite such detailUrdu as complete, clear Urdu script, one instruction per line (design, picture, colour, flavour, layers, preparation), using every detail from the original and inventing nothing. Set missingOrders true if the text holds an order that is not in the list.`;
   const ai = await Promise.race([
     callAiWithFallback(sys, "ORIGINAL:\n" + job.raw + "\n\nSAVED:\n" + JSON.stringify(orders)),
     new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 45000))
   ]);
-  const res = JSON.parse(ai.text.match(/\{[\s\S]*\}/)[0]);
+  const res = parseAiJson(ai.text);
   if (!Array.isArray(res.corrections)) throw new Error("bad reply");
   let fixed = 0; const days = new Set();
   for (const c of res.corrections) {
     const hit = job.ids.includes(c.id) && findById(c.id);
     if (!hit || hit.o.updatedAt) continue; /* never overwrite a manual edit */
+    if (hit.o.merged) { delete c.qty; if (String(c.detailUrdu||"").split("\n").length < String(hit.o.detailUrdu).split("\n").length) delete c.detailUrdu; }
     const o = hit.o;
     ["qty","detailUrdu","flavour","delivery","note"].forEach(k => { if (typeof c[k] === "string" && c[k].trim()) o[k] = c[k].trim(); });
     if (Array.isArray(c.names) && c.names.length && c.names[0].en) {
@@ -3113,6 +3005,73 @@ function vAct(retry){
 }
 setInterval(vTick, 500);
 $("specialNote").addEventListener("input", () => { $("specialNote").dataset.dirty = day; });
+
+/* ===== Items written together = one order with a total ===== */
+function totalQty(list){
+  const sum = {}, other = [];
+  list.forEach(q => {
+    const t = fmtQty(q).replace("½",".5").replace("¼",".25");
+    const m = t.match(/^(\d*\.?\d+)\s*([A-Za-z]*)$/);
+    if (!m) { if (t) other.push(t); return; }
+    let n = +m[1], u = m[2];
+    if (/^(g|gm|gms|gram|grams)$/i.test(u)) { n /= 1000; u = "Kg"; }
+    sum[u] = (sum[u]||0) + n;
+  });
+  return Object.entries(sum).map(([u,n]) => (+n.toFixed(3) + " " + u).trim()).concat(other).join(" + ");
+}
+function mergeOrders(dayKey, ids){
+  const sheets = db[dayKey].sheets, out = [];
+  ["sweets","fc","other","dry"].forEach(side => {
+    const g = [];
+    sheets.forEach(sh => (sh[side]||[]).forEach(o => { if (ids.includes(o.id)) g.push(o); }));
+    if (!g.length) return;
+    const first = g[0];
+    out.push(first.id);
+    if (g.length < 2) return;
+    const uniq = k => [...new Set(g.map(o => String(o[k]||"").trim()).filter(Boolean))];
+    const same = k => g.every(o => (o[k]||"") === (first[k]||""));
+    const flavSame = same("flavour"), timeSame = same("delivery");
+    first.detailUrdu = g.map(o => "• " + [fmtQty(o.qty), o.detailUrdu, !flavSame && o.flavour, !timeSame && o.delivery].filter(Boolean).join(" — ")).join("\n");
+    first.qty = totalQty(g.map(o => o.qty));
+    first.flavour = flavSame ? first.flavour : "";
+    first.delivery = timeSame ? first.delivery : "";
+    first.note = uniq("note").join(" · ");
+    first.rateNote = uniq("rateNote").join(" · ");
+    first.pictureCharges = g.some(o => o.pictureCharges);
+    const names = [...new Set(g.map(orderNames).filter(Boolean))];
+    first.names = names.map(en => ({ en }));
+    first.nameOnCakeEn = first.customerName = first.name1 = names[0] || "";
+    first.name2 = names[1] || ""; first.name3 = names[2] || "";
+    first.merged = true;
+    const drop = new Set(g.slice(1));
+    sheets.forEach(sh => { if (sh[side]) sh[side] = sh[side].filter(o => !drop.has(o)); });
+  });
+  return out;
+}
+/* Tickets already split earlier: same text, same shop, added within 3 minutes. */
+function mergeSplitOrders(){
+  if (viewingHistory() || window._aiBusy || !db[day]) return;
+  const groups = {};
+  (db[day].sheets||[]).forEach(sh => ["sweets","fc","other","dry"].forEach(side => (sh[side]||[]).forEach(o => {
+    if (o.raw && o.id && !o.merged && !o.updatedAt) (groups[side+"|"+o.shopName+"|"+o.raw] ||= []).push(o);
+  })));
+  let changed = false;
+  Object.values(groups).forEach(g => {
+    const times = g.map(o => parseInt(o.id.slice(1,-5), 36));
+    if (g.length < 2 || Math.max(...times) - Math.min(...times) > 180000) return;
+    const ids = g.map(o => o.id), [keep] = mergeOrders(day, ids);
+    vJobs.forEach(j => { if (j.ids.some(i => ids.includes(i))) j.ids = [...new Set(j.ids.map(i => ids.includes(i) ? keep : i))]; });
+    changed = true;
+  });
+  if (changed) { vStore(); saveDb(); }
+}
+const renderPlain = render;
+let merging = false;
+render = function(){
+  if (!merging) { merging = true; try { mergeSplitOrders(); } finally { merging = false; } }
+  return renderPlain.apply(this, arguments);
+};
+render();
 </script>
 </body>
 </html>
