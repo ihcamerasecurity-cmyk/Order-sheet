@@ -562,14 +562,21 @@
   .side-pick{margin:4px 0}
   .obox{border-top:1px dashed #94a3b8;padding-top:4px;margin-top:4px}
   .obh{display:flex;gap:6px;align-items:center}.obh button{width:auto;margin:0}
-  /* shop name: blue light highlight */
-  .ticket .t-shop{background:#bfe3ff;border:1.5px solid #2f9bff;border-radius:6px;padding:1px 8px;box-shadow:0 0 7px #8ccbff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .side-close{margin:0 0 8px;flex-shrink:0}
-  @media(max-width:960px){
-    .layout:not(.sidebar-open) .sidebar .sidebar-inner{display:none}
-    .layout:not(.sidebar-open) .sidebar-rail{writing-mode:horizontal-tb;padding:6px 0;font-size:.9rem}
-  }
-  @media print{ #printRoot .ticket .t-shop{box-shadow:none} }
+  .t-code{background:#0f172a;color:#ffd100;border-radius:4px;padding:0 5px;font-size:.62rem;letter-spacing:.3px}
+  #recModal{position:fixed;inset:0;z-index:10001;background:#000a;display:none}
+  #recModal.show{display:block}
+  #recBox{position:absolute;inset:0;margin:auto;max-width:560px;height:min(92vh,760px);background:#fff;color:#0f172a;border-radius:12px;display:flex;flex-direction:column;overflow:hidden}
+  #recBox header{display:flex;gap:8px;align-items:center;padding:8px 10px;background:#9b1529;color:#fff;font-weight:800}
+  #recBox header button{width:auto;margin:0 0 0 auto;padding:4px 12px}
+  #recBox input{margin:8px;width:calc(100% - 16px)}
+  #recList{overflow:auto;padding:0 8px 8px;flex:1}
+  .rrow{display:flex;gap:8px;align-items:center;width:100%;margin:0 0 5px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a;text-align:left;font-size:.74rem;box-shadow:none}
+  .rrow b.rc{background:#0f172a;color:#ffd100;border-radius:4px;padding:1px 6px;white-space:nowrap}
+  .rrow.del,.rhist .del{background:#fee2e2;border-color:#dc2626;color:#b91c1c}
+  .rrow.del b.rc{background:#dc2626;color:#fff}
+  .rhist{font-size:.76rem;line-height:1.5}.rhist div{padding:4px 6px;border-left:3px solid #64748b;margin:4px 0;background:#f1f5f9}
+  .rhist .del{border-left-color:#dc2626;font-weight:800}
+  .rhist s{color:#b91c1c}
 </style>
 </head>
 <body>
@@ -585,10 +592,12 @@
 </header>
 <div class="loading-overlay" id="loadingOverlay"><div class="spinner"></div></div>
 <div class="toast-host" id="toastHost"></div>
+<div id="recModal"><div id="recBox"><header><span id="recTitle">Order Records</span><button type="button" onclick="recClose()">✕</button></header><div id="recBody" style="display:flex;flex-direction:column;flex:1;min-height:0"></div></div></div>
 <div class="vbar" id="vbar" role="status" aria-live="polite"></div>
 <div class="drawer-bg" id="drawerBg" onclick="closeDrawer()"></div>
 <div class="drawer" id="drawer">
   <h3>Menu</h3>
+  <button type="button" onclick="openRecords();closeDrawer()">📒 Order Records &amp; Search</button>
   <label style="margin-top:4px">Print orientation</label>
   <select id="printOrient" style="margin-bottom:6px">
     <option value="portrait-8">Portrait · 8 orders</option>
@@ -1521,7 +1530,7 @@ function ticketHtml(o, i, side){
     ${pic}
     <div class="type-badge ${tl.cls}">${esc(tl.en)} · ${esc(tl.ur)}</div>
     <div class="t-head">
-      <span class="t-no">${esc(prefix+" "+(i+1))}</span>
+      <span class="t-no">${esc(prefix+" "+(i+1))}${o.code?` <b class="t-code">${esc(o.code)}</b>`:""}</span>
       <span class="t-shop">${esc(shop)}</span>
       <span class="t-qty">${qtyHtml(fmtQty(o.qty))}</span>
     </div>
@@ -1590,7 +1599,7 @@ async function saveSpecialNote(){
     setStatus("Converting note to Urdu…");
     try {
       const ai = await callAiWithFallback(
-        "Write the user note in clear Urdu script. Keep meaning. English words must be written in Urdu script by sound, never translated: Almond = المنڈ (not بادام), Chocolate = چاکلیٹ. Output only Urdu text.",
+        "Translate the user note to clear Urdu script only. No English. Keep meaning. Output only Urdu text.",
         note
       );
       if (ai && ai.text) note = ai.text.trim();
@@ -2092,6 +2101,7 @@ function placeOrder(item, side){
     const free = db[day].sheets.findIndex(x => sheetTotal(x) < max);
     if (free < 0) { newSheet(); s = curSheet(); } else { sheetIndex = free; s = curSheet(); }
   }
+  item.createdAt = item.createdAt || Date.now();
   item.id = item.id || ("o" + Date.now().toString(36) + Math.random().toString(36).slice(2,7));
   item.qty = fmtQty(item.qty); item.delivery = fmtTime(item.delivery);
   if (!item.originalDay) item.originalDay = day;
@@ -2131,6 +2141,8 @@ function normalize(o, type){
     movedAt: o.movedAt || null,
     movedFrom: o.movedFrom || "",
     merged: !!o.merged,
+    code: o.code || "",
+    createdAt: o.createdAt || 0,
     note: o.note || "",
     id: o.id || ""
   };
@@ -2158,7 +2170,7 @@ const SYSTEM = `You format bakery orders for Hafiz Sweets (Pakistan). Input may 
 Return ONLY JSON: {"orders":[{"side":"fc|sweets|dry|other","qty":"3 Pound","detailUrdu":"","names":[{"en":""}],"flavour":"","delivery":"10:00 AM","note":"","rateNote":"","needsButterConfirm":false,"pictureCharges":false}]}
 Rules:
 - qty: exact number first, then unit in English (Pound, Kg, gm, Box, Piece).
-- detailUrdu: ALWAYS Urdu script, whether the customer wrote English, Roman Urdu or Urdu. Write sentences in Urdu script. English words (Almond, Mango, Chocolate, Cream, Purple etc.) must be written in Urdu script by SOUND, never translated: Almond = المنڈ (not بادام), Mango = مینگو, Chocolate = چاکلیٹ, Cream = کریم, Purple = پرپل. Clear complete lines: design, reference picture, colour, flavour, layers, preparation. Do not repeat qty, name, time or note here. Example: "تصویر کے مطابق بنانا ہے، ڈیزائن خوبصورت ہو۔ رنگ جامنی رکھنا ہے۔"
+- detailUrdu: ALWAYS Urdu script, whether the customer wrote English, Roman Urdu or Urdu. Write sentences in Urdu script. Never translate English words into Urdu meanings: write them as they sound, in Urdu script (Dry Cake = ڈرائی کیک, not خشک کیک; Almond = آلمنڈ, not بادام; Chocolate = چاکلیٹ). Whatever the customer already wrote in Urdu script stays exactly as written. Names stay in English letters. Clear complete lines: design, reference picture, colour, flavour, layers, preparation. Do not repeat qty, name, time or note here. Example: "تصویر کے مطابق بنانا ہے، ڈیزائن خوبصورت ہو۔ رنگ جامنی رکھنا ہے۔"
 - qty, names and delivery stay in English letters and digits.
 - names: exact English text to write on the cake or plate, spelled as given (e.g. "H.B.D Naeem").
 - delivery: HH:MM AM/PM (subah 10 bajy = 10:00 AM, shaam 5 = 05:00 PM). Empty if not given.
@@ -2875,80 +2887,30 @@ function maybeShowMonthlyOnLastDay() {
   }
 }
 
-
-/* ===== Print ===== */
-function printSheets(sheets, mode){
-  const [orient, cnt] = String($("printOrient").value || "landscape-8").split("-");
-  const per = Number(cnt) || 8, land = orient !== "portrait";
-  const cols = per === 9 ? 3 : (land ? 4 : 2);
-  const items = [];
-  sheets.forEach(s => {
-    const f = filterSheet(s, mode);
-    ["sweets","fc","other","dry"].forEach(side => (f[side]||[]).forEach((o,i) => items.push(ticketHtml(o,i,side))));
-  });
-  if (!items.length) return popup("Print", "Print karne ke liye koi order nahi hai.");
-  let root = $("printRoot");
-  if (!root) { root = document.createElement("div"); root.id = "printRoot"; document.body.appendChild(root); }
-  let page = $("printPageStyle");
-  if (!page) { page = document.createElement("style"); page.id = "printPageStyle"; document.head.appendChild(page); }
-  page.textContent = "@page{size:A4 " + (land ? "landscape" : "portrait") + ";margin:5mm}";
-  const W = land ? 1080 : 750, H = land ? 740 : 1070;
-  const note = mode === "all" ? getSpecialNote().trim() : "";
-  const pages = Math.ceil(items.length / per);
-  let html = "";
-  for (let p = 0; p < pages; p++) {
-    html += `<div class="ppage" style="width:${W}px"><div class="pfit">
-      <div class="phead">Hafiz Sweets Special Order Sheet · ${esc(day)} ${esc(dayName(day)||"")} · Page ${p+1}/${pages}</div>
-      <div class="pgrid" style="grid-template-columns:repeat(${cols},1fr)">${items.slice(p*per, (p+1)*per).join("")}</div>
-      ${note && p === pages-1 ? `<div dir="auto" style="margin-top:6px;border:1.5px solid #000;padding:4px 8px;font-weight:700;font-size:12px">Special Note: ${esc(note)}</div>` : ""}
-    </div></div>`;
-  }
-  root.innerHTML = html;
-  root.querySelectorAll(".pfit").forEach(el => { if (el.scrollHeight > H) el.style.zoom = H / el.scrollHeight; });
-  document.body.classList.add("printing");
-  setTimeout(() => window.print(), 150);
-}
-/* leave print mode on the next tap, so phones have time to build the preview */
-document.addEventListener("pointerdown", () => document.body.classList.remove("printing"), true);
-window.addEventListener("afterprint", () => setTimeout(() => document.body.classList.remove("printing"), 1000));
-function printMode(mode){ printSheets(activeSheets(), mode || "all"); }
-function printCurrent(){ printSheets([curSheet()], "all"); }
-function printSelectedDepts(){
-  const sel = [...document.querySelectorAll(".pmSide:checked")].map(c => c.value);
-  if (sel.length < 2) return popup("Print", "Kam az kam 2 departments select karein.");
-  printSheets(activeSheets(), sel.join("+"));
-}
-function exportPdf(){
-  popup("Download PDF", "Print screen khulegi. Wahan printer mein 'Save as PDF' select karein.").then(() => printMode("all"));
-}
-function exportDay(){
-  ensureDayLocal();
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(db[day], null, 2)], {type:"application/json"}));
-  a.download = "orders-" + day + ".json";
-  document.body.appendChild(a); a.click(); a.remove();
-}
-$("printOrient").addEventListener("change", e => localStorage.setItem("od_orient", e.target.value));
-
 ensureDayLocal();
 (function(){
   const sel = document.getElementById("printOrient");
-  if (sel) sel.value = localStorage.getItem("od_orient") || "landscape-8";
-  if (sel && !sel.value) sel.value = "landscape-8";
+  if (sel) sel.value = localStorage.getItem("od_orient") || "landscape";
 })();
 fillShopSelect();
 
-// Sidebar: tap/click to open and close
+// Sidebar auto show/hide on hover
 (function(){
-  const layout = $('layoutRoot'), side = $('sidebarPanel');
+  const layout = document.getElementById('layoutRoot');
+  const side = document.getElementById('sidebarPanel');
   if (!layout || !side) return;
+  let hideT = null;
+  function openSide(){ clearTimeout(hideT); layout.classList.add('sidebar-open'); }
+  function closeSide(){
+    hideT = setTimeout(() => layout.classList.remove('sidebar-open'), 280);
+  }
+  side.addEventListener('mouseenter', openSide);
+  side.addEventListener('mouseleave', closeSide);
+  // mobile: tap rail toggles
   const rail = side.querySelector('.sidebar-rail');
-  const x = document.createElement('button');
-  x.type = 'button'; x.className = 'secondary side-close'; x.textContent = '✕ Panel band karein';
-  side.querySelector('.sidebar-inner').prepend(x);
-  x.onclick = () => layout.classList.remove('sidebar-open');
-  rail.onclick = () => layout.classList.add('sidebar-open');
-  layout.classList.add('sidebar-open');
+  if (rail) rail.addEventListener('click', () => layout.classList.toggle('sidebar-open'));
+  // start open on desktop for first use
+  if (window.innerWidth > 960) layout.classList.add('sidebar-open');
 })();
 
 showLoading(true);
@@ -3015,7 +2977,7 @@ async function runVerify(job){
   const found = job.ids.map(findById).filter(Boolean);
   if (!found.length) return "Order was removed";
   const orders = found.map(({o}) => ({ id:o.id, qty:o.qty, detailUrdu:o.detailUrdu, names:o.names, flavour:o.flavour, delivery:o.delivery, note:o.note }));
-  const sys = `You check saved bakery orders against the customer's original text. Verify quantity, flavour, colour, cake/plate text, delivery time and special notes: nothing missing, altered or invented. detailUrdu and note must be in Urdu script, and English words must be written in Urdu script by sound, never translated (Almond = المنڈ, not بادام). (translate any English or Roman Urdu and include a correction for it); qty, names and delivery stay in English; delivery HH:MM AM/PM. Return ONLY JSON {"missingOrders":false,"corrections":[{"id":"","qty":"","detailUrdu":"","names":[{"en":""}],"flavour":"","delivery":"","note":""}]}. Include a correction, with all its fields, for any order with a mismatch OR whose detailUrdu is short, messy, badly ordered or unclear. Rewrite such detailUrdu as complete, clear Urdu script, one instruction per line (design, picture, colour, flavour, layers, preparation), using every detail from the original and inventing nothing. Set missingOrders true if the text holds an order that is not in the list.`;
+  const sys = `You check saved bakery orders against the customer's original text. Verify quantity, flavour, colour, cake/plate text, delivery time and special notes: nothing missing, altered or invented. detailUrdu and note must be in Urdu script, except that Never translate English words into Urdu meanings: write them as they sound, in Urdu script (Dry Cake = ڈرائی کیک, not خشک کیک; Almond = آلمنڈ, not بادام; Chocolate = چاکلیٹ). Whatever the customer already wrote in Urdu script stays exactly as written. Names stay in English letters. (translate any English or Roman Urdu and include a correction for it); qty, names and delivery stay in English; delivery HH:MM AM/PM. Return ONLY JSON {"missingOrders":false,"corrections":[{"id":"","qty":"","detailUrdu":"","names":[{"en":""}],"flavour":"","delivery":"","note":""}]}. Include a correction, with all its fields, for any order with a mismatch OR whose detailUrdu is short, messy, badly ordered or unclear. Rewrite such detailUrdu as complete, clear Urdu script, one instruction per line (design, picture, colour, flavour, layers, preparation), using every detail from the original and inventing nothing. Set missingOrders true if the text holds an order that is not in the list.`;
   const ai = await Promise.race([
     callAiWithFallback(sys, "ORIGINAL:\n" + job.raw + "\n\nSAVED:\n" + JSON.stringify(orders)),
     new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 45000))
@@ -3111,7 +3073,7 @@ function mergeSplitOrders(){
   if (viewingHistory() || window._aiBusy || !db[day]) return;
   const groups = {};
   (db[day].sheets||[]).forEach(sh => ["sweets","fc","other","dry"].forEach(side => (sh[side]||[]).forEach(o => {
-    if (o.raw && o.id && !o.merged && !o.updatedAt) (groups[side+"|"+o.shopName+"|"+o.raw] ||= []).push(o);
+    if (o.raw && o.id && !o.merged && !o.updatedAt && !o.code) (groups[side+"|"+o.shopName+"|"+o.raw] ||= []).push(o);
   })));
   let changed = false;
   Object.values(groups).forEach(g => {
@@ -3130,6 +3092,127 @@ render = function(){
   return renderPlain.apply(this, arguments);
 };
 render();
+
+/* ===== Order IDs (LK-1, LK-2 …) and records ===== */
+const REC = DB + "/orderdesk_records", CTR = DB + "/orderdesk_counter.json";
+let recAll = {}, codesReady = false, codeBusy = false, recBusy = false;
+const SIDES = ["sweets","fc","other","dry"];
+const FIELDS = { shopName:"Shop", qty:"Quantity", detailUrdu:"Details", flavour:"Flavour", delivery:"Delivery time", note:"Note", rateNote:"Rate", deliverTo:"Deliver to", pictureCharges:"Picture charges", nm:"Name", side:"Department", day:"Date" };
+const jget = async u => { const r = await fetch(u); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); };
+const jput = async (u, b) => { const r = await fetch(u, { method:"PUT", body:JSON.stringify(b) }); if (!r.ok) throw new Error("HTTP " + r.status); };
+function snapOf(o, side, dayKey){
+  const r = { side, day:dayKey, nm:orderNames(o) };
+  Object.keys(FIELDS).forEach(k => { if (!(k in r)) r[k] = k === "pictureCharges" ? (o[k] ? "Yes" : "No") : String(o[k]||""); });
+  return r;
+}
+function allOrders(){
+  const out = [];
+  Object.keys(db).forEach(dk => ((db[dk] && db[dk].sheets) || []).forEach(sh => SIDES.forEach(side => (sh[side]||[]).forEach(o => out.push({ o, side, dk })))));
+  return out;
+}
+async function reserveCodes(n){
+  const c = (await jget(CTR)) || {}, start = c.next || 1;
+  await jput(CTR, { next: start + n, backfilled: !!c.backfilled });
+  return start;
+}
+async function backfillAll(){
+  const c = (await jget(CTR)) || {};
+  if (!c.backfilled) {
+    const days = (await jget(DB + "/orderdesk_days.json")) || {};
+    let n = c.next || 1; const touched = [];
+    Object.keys(days).sort().forEach(k => {
+      let ch = false;
+      Object.values((days[k] && days[k].sheets) || {}).forEach(sh => SIDES.forEach(side => Object.values((sh && sh[side]) || {}).forEach(o => {
+        if (o && !o.code) { o.code = "LK-" + n++; ch = true; }
+      })));
+      if (ch) touched.push(k);
+    });
+    for (const k of touched) await jput(DB + "/orderdesk_days/" + k + ".json", days[k]);
+    await jput(CTR, { next:n, backfilled:true });
+    Object.keys(db).forEach(k => { if (db[k]) db[k].updatedAt = 0; });
+    if (touched.length) await loadDayOnline();
+  }
+  codesReady = true; render();
+}
+async function ensureCodes(){
+  if (!codesReady || codeBusy || window._aiBusy || viewingHistory()) return;
+  const need = allOrders().filter(x => !x.o.code).sort((a,b) => (a.o.createdAt||0) - (b.o.createdAt||0) || a.dk.localeCompare(b.dk));
+  if (!need.length) return;
+  codeBusy = true;
+  try {
+    const start = await reserveCodes(need.length), days = new Set();
+    need.forEach((x,i) => { x.o.code = "LK-" + (start + i); days.add(x.dk); });
+    days.forEach(k => { db[k].updatedAt = Date.now(); saveDayOnlineFor(k); });
+    saveDbLocal(); render();
+  } catch(e) { console.warn("codes", e); }
+  codeBusy = false;
+}
+async function syncRecords(){
+  if (!codesReady || recBusy || window._aiBusy) return;
+  recBusy = true;
+  try {
+    recAll = (await jget(REC + ".json")) || {};
+    const now = Date.now(), here = {};
+    for (const { o, side, dk } of allOrders()) {
+      if (!o.code) continue;
+      here[o.code] = 1;
+      const snap = snapOf(o, side, dk), rec = recAll[o.code];
+      if (!rec) {
+        if (o.createdAt && now - o.createdAt < 3600000) continue; /* record starts 1 hour after the order */
+        await jput(REC + "/" + o.code + ".json", { code:o.code, snap, deleted:false, hist:[{ t:now, act:"Record started" }] });
+        continue;
+      }
+      const ch = Object.keys(FIELDS).filter(k => String(rec.snap[k]||"") !== snap[k]).map(k => ({ f:FIELDS[k], from:rec.snap[k]||"", to:snap[k] }));
+      if (!ch.length && !rec.deleted) continue;
+      if (rec.deleted) ch.push({ f:"Status", from:"Deleted", to:"Restored" });
+      const hist = (rec.hist || []).concat([{ t:now, act: ch.some(c => c.f === "Date") ? "Moved / edited" : "Edited", changes:ch }]);
+      await jput(REC + "/" + o.code + ".json", { code:o.code, snap, deleted:false, hist });
+    }
+    for (const rec of Object.values(recAll)) {
+      if (rec.deleted || here[rec.code] || !db[rec.snap.day]) continue;
+      /* confirm in the cloud before calling it deleted */
+      const d = await jget(DB + "/orderdesk_days/" + rec.snap.day + ".json");
+      if (JSON.stringify(d || {}).includes('"' + rec.code + '"')) continue;
+      await jput(REC + "/" + rec.code + ".json", { ...rec, deleted:true, hist:(rec.hist||[]).concat([{ t:Date.now(), act:"Deleted", del:true }]) });
+    }
+    recAll = (await jget(REC + ".json")) || {};
+  } catch(e) { console.warn("records", e); }
+  recBusy = false;
+}
+const tfmt = t => t ? new Date(t).toLocaleString("en-GB", { day:"2-digit", month:"short", hour:"2-digit", minute:"2-digit" }) : "";
+function recRows(){
+  const rows = {};
+  allOrders().forEach(({ o, side, dk }) => { if (o.code) rows[o.code] = { code:o.code, snap:snapOf(o, side, dk), live:true }; });
+  Object.values(recAll).forEach(r => { rows[r.code] = { ...r, live: rows[r.code] && rows[r.code].live }; });
+  return Object.values(rows).sort((a,b) => (+b.code.slice(3)) - (+a.code.slice(3)));
+}
+function openRecords(){
+  $("recModal").classList.add("show");
+  $("recTitle").textContent = "Order Records";
+  $("recBody").innerHTML = `<input id="recQ" type="search" placeholder="Search: LK-12, shop, name, details…" oninput="recList()"><div id="recList"></div>`;
+  recList(); syncRecords().then(() => $("recQ") && recList());
+}
+function recClose(){ $("recModal").classList.remove("show"); }
+function recList(){
+  const q = ($("recQ").value||"").toLowerCase().replace(/^lk-?(?=\d)/,"lk-").trim();
+  const rows = recRows().filter(r => !q || (r.code + " " + Object.values(r.snap).join(" ")).toLowerCase().includes(q));
+  $("recList").innerHTML = rows.map(r => `<button type="button" class="rrow${r.deleted?" del":""}" onclick="recOpen('${esc(r.code)}')"><b class="rc">${esc(r.code)}</b>
+    <span><b>${esc(r.snap.shopName)}</b> · ${esc(r.snap.qty)}<br>${esc(r.snap.nm)} · ${esc(r.snap.day)}${r.deleted?" · DELETED":""}</span></button>`).join("") || "<p>Koi order nahi mila.</p>";
+}
+function recOpen(code){
+  const r = recRows().find(x => x.code === code); if (!r) return;
+  const h = r.hist || [];
+  $("recTitle").textContent = code + (r.deleted ? " · DELETED" : "");
+  $("recBody").innerHTML = `<div id="recList" class="rhist"><button type="button" class="rrow" onclick="openRecords()">← Wapas</button>
+    ${Object.keys(FIELDS).filter(k => r.snap[k]).map(k => `<div${r.deleted?' class="del"':""}><b>${FIELDS[k]}:</b> <span dir="auto">${esc(r.snap[k])}</span></div>`).join("")}
+    <h4 style="margin:10px 0 2px">History</h4>
+    ${h.length ? h.map(e => `<div${e.del?' class="del"':""}><b>${esc(e.act)}</b> · ${tfmt(e.t)}${(e.changes||[]).map(c => `<br>${esc(c.f)}: <s dir="auto">${esc(c.from||"—")}</s> → <span dir="auto">${esc(c.to||"—")}</span>`).join("")}</div>`).join("") : "<div>Record 1 ghante baad shuru hoga.</div>"}</div>`;
+}
+const renderCodes = render;
+render = function(){ const r = renderCodes.apply(this, arguments); setTimeout(ensureCodes, 0); return r; };
+backfillAll().catch(e => console.warn("backfill", e));
+setInterval(() => { if (!codesReady) backfillAll().catch(()=>{}); else syncRecords(); }, 30000);
+setTimeout(syncRecords, 8000);
 </script>
 </body>
 </html>
